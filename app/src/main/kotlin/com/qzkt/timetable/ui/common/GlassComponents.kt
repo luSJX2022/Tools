@@ -20,19 +20,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+/**
+ * 玻璃卡片：走 Liquid Glass（真实背景模糊 + 边缘折射 + 高光），
+ * 不再是纯半透明 Surface —— 放在渐变背景上能看出磨砂质感。
+ *
+ * 低版本（API < 31）库会自动退化成半透明底色，观感与旧实现一致。
+ */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        tonalElevation = 1.dp,
-    ) {
+    LiquidGlassCard(modifier = modifier) {
         Column(content = content)
     }
 }

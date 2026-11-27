@@ -2,7 +2,7 @@
 
 原生 Android 校园工具箱。9 个内置工具，全部本地运行，不受第三方网页限制。
 
-- **技术栈**：Kotlin + Jetpack Compose（Material 3）+ Media3 + OkHttp + DataStore
+- **技术栈**：Kotlin + Jetpack Compose（Material 3）+ Liquid Glass（[Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)）+ Media3 + OkHttp + DataStore
 - **minSdk / targetSdk**：26 / 37，无 Room、无 Hilt（理由见 [设计取舍](#十四设计取舍)）
 - **数据**：课表、收藏、书签都存本机；只有登录教务 / 拼多多 / 易校园时才会联网
 
@@ -379,10 +379,10 @@ app/src/main/kotlin/com/qzkt/timetable/
 │   ├── PluginLog.kt            插件日志统一入口：tag = 插件名，异步写入上面那份 app.log
 │   ├── LogFilters.kt           日志行解析 / 按插件筛选（纯函数，有单测）
 │   ├── net/Ipv4FirstDns.kt     ★ 出网 DNS：IPv4 优先（所有 OkHttp 客户端共用）
+│   ├── rizi/                   倒数日：事件存储与日期算法（纯函数）
 │   ├── anime/                  影视：模型、资源站客户端、本地分类规则（AnimeCategories）、收藏与进度
 │   ├── book/                   图书：5 个在线书源、本地 TXT 解析、封面归一化
 │   ├── tools/                  快递信息：拼多多接口、Cookie 存储、手动运单
-│   ├── rizi/                   倒数日：事件存储与日期算法（纯函数）
 │   ├── backup/                 设置 + 书架 + 追番的备份恢复
 │   └── update/                 检查更新（GitHub Releases）
 ├── cidaren/                    四级词库：引擎、词根词缀、词库合并、本地状态
@@ -399,7 +399,7 @@ app/src/main/kotlin/com/qzkt/timetable/
     ├── player/                 播放页、快捷手势、后台播放服务、B站 / 抖音解析器
     ├── settings/               外观 / 影视源 / 存储管理 / 关于 / 日志（可按插件筛）
     ├── account/ log/ debug/ setup/ web/   账号 / 变动日志 / 调试 / 配置向导 / 网页导入
-    └── common/ theme/          公共组件（SectionCard / SplashOverlay）/ 主题
+    └── common/ theme/          公共组件（LiquidGlass 玻璃底板 / FloatingTabBar 胶囊底栏 / SectionCard）/ 主题
 ```
 
 ---
@@ -478,6 +478,24 @@ WebView 里登录 → 会话 cookie 存进设置 → 后台定时同步拿这个
 课表数据一学期只有几百条，整份存 JSON 文件 + 内存索引足够，查询是毫秒级；去掉 Room 就同时去掉了 KSP 代码生成插件（KSP 和 Kotlin 版本必须严格配对，是这个项目里最容易在换环境时炸掉的一环）。依赖注入只有七八个对象，手写容器更省事。
 
 数据层抽象在 TimetableStore 后面，日后想换 Room 只改实现。
+
+### Liquid Glass 毛玻璃
+
+界面走 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（`io.github.kyant0:backdrop`）—— 不是简单的半透明遮罩，而是**采样控件背后的真实内容**做模糊与边缘折射。
+
+| 部分 | 说明 |
+| --- | --- |
+| 背景录制 | `MainActivity` 用 `LiquidGlassBackdropHost` 把渐变背景录进 GraphicsLayer，控件据此采样 |
+| `glassSurface()` | 任意 Composable 加液态玻璃底板：`vibrancy()` 提饱和 + `blur()` 模糊 + `lens()` 折射 + 边缘高光 + 投影 |
+| `LiquidGlassCard` | 玻璃卡片，圆角 24dp；`GlassCard` 已切到它 |
+| `FloatingTabBar` | 悬浮胶囊底栏（全局底栏 + 快递信息页共用），选中项圆形高亮自 0 弹出 |
+
+**两个必须知道的坑**：
+
+1. **`lens()` 对不支持的形状会直接抛异常**，不是静默跳过。它只认 `AbsoluteRoundedCornerShape` 和 kyant 自己的圆角形状——`RoundedCornerShape` 虽然也是 `CornerBasedShape` 却**不在白名单**。所以 `glassSurface()` 先判形状，不支持就只留模糊+高光。
+2. **`io.github.kyant0:shapes` 是 runtime 依赖，编译期看不到**，不能 `import com.kyant.shapes.*`。
+
+**兼容性**：`RenderEffect` 需要 API 31、AGSL 折射需要 API 33。库内部自己判断，低版本上效果函数静默跳过，只剩半透明底色（观感等同旧版玻璃卡），不会崩。没有 backdrop 宿主时（如 Dialog 独立窗口）也会退化成半透明底色而不是变透明。
 
 ### 日志
 

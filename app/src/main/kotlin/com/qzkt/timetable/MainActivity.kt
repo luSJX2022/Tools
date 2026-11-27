@@ -30,6 +30,8 @@ import com.qzkt.timetable.ui.academic.ExamsViewModelFactory
 import com.qzkt.timetable.ui.grades.GradesViewModel
 import com.qzkt.timetable.ui.grades.GradesViewModelFactory
 import com.qzkt.timetable.ui.common.LiquidGlassBackdrop
+import com.qzkt.timetable.ui.common.LiquidGlassBackdropHost
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.qzkt.timetable.ui.theme.QzktTheme
 import com.qzkt.timetable.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
@@ -62,14 +64,17 @@ class MainActivity : ComponentActivity() {
             }
 
             QzktTheme(themeMode = themeMode, dynamicColor = settings.dynamicColor) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LiquidGlassBackdrop()
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onBackground,
-                    ) {
-                        QzktApp(viewModel, animeViewModel, bookViewModel, gradesViewModel, examsViewModel)
+                // 背景画布录进 backdrop，下面所有玻璃控件才能采样到它做真实模糊/折射
+                LiquidGlassBackdropHost { backdrop ->
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LiquidGlassBackdrop(modifier = Modifier.layerBackdrop(backdrop))
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onBackground,
+                        ) {
+                            QzktApp(viewModel, animeViewModel, bookViewModel, gradesViewModel, examsViewModel)
+                        }
                     }
                 }
             }

@@ -104,6 +104,8 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
     implementation(libs.bouncycastle.provider)
+    // Liquid Glass 毛玻璃效果（底层是 RenderEffect + RuntimeShader，需要 API 33+ 才有折射/模糊）
+    implementation(libs.kyant.backdrop)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
