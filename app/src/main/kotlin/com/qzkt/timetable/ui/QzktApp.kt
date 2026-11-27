@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Menu
@@ -20,14 +19,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.DrawerValue
@@ -40,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +64,8 @@ import com.qzkt.timetable.ui.settings.SettingsScreen
 import com.qzkt.timetable.ui.settings.AppLogsScreen
 import com.qzkt.timetable.ui.setup.SetupScreen
 import com.qzkt.timetable.ui.academic.AcademicScreen
+import com.qzkt.timetable.ui.common.FloatingTabBar
+import com.qzkt.timetable.ui.common.FloatingTabItem
 import com.qzkt.timetable.ui.academic.CourseSelectScreen
 import com.qzkt.timetable.ui.academic.ExamsScreen
 import com.qzkt.timetable.ui.academic.ExamsViewModel
@@ -275,44 +272,21 @@ fun QzktApp(
         },
         bottomBar = {
             if (showBottomBar) {
-                val floatingShape = RoundedCornerShape(28.dp)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = floatingShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                        tonalElevation = 4.dp,
-                        shadowElevation = 10.dp,
-                    ) {
-                        NavigationBar(
-                            containerColor = Color.Transparent,
-                            tonalElevation = 0.dp,
-                            windowInsets = WindowInsets(0.dp),
-                        ) {
-                            TABS.forEach { tab ->
-                                // 页签只在顶级页显示，选中即当前路由本身
-                                val selected = currentRoute == tab.route
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
-                                )
-                            }
+                // 悬浮胶囊底栏：选中项圆形高亮 + 主题色，与快递信息页共用同一个组件
+                FloatingTabBar(
+                    items = TABS.map { FloatingTabItem(it.label, it.icon) },
+                    // 页签只在顶级页显示，选中即当前路由本身
+                    selectedIndex = TABS.indexOfFirst { it.route == currentRoute },
+                    onSelect = { index ->
+                        val tab = TABS.getOrNull(index) ?: return@FloatingTabBar
+                        navController.navigate(tab.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
                         }
-                    }
-                }
+                    },
+                    modifier = Modifier.navigationBarsPadding(),
+                )
             }
         },
         snackbarHost = { SnackbarHost(snackbarHost) },

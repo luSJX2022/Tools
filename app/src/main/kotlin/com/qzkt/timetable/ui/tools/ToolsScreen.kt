@@ -189,8 +189,8 @@ fun ToolsScreen(
             ToolSpec(
                 key = "parcel",
                 icon = Icons.Default.LocalShipping,
-                title = "菜鸟包裹",
-                subtitle = { "本机保存运单号，手动整理包裹" },
+                title = "快递信息",
+                subtitle = { "取件码、身份码与包裹进度，拼多多取快递" },
                 clearDataDescription = "本机运单、拼多多登录态 Cookie 与取件网页数据",
                 onClick = onOpenParcel,
             ),

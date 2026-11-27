@@ -69,6 +69,8 @@ import com.qzkt.timetable.data.tools.ExpressStore
 import com.qzkt.timetable.data.tools.PddApiException
 import com.qzkt.timetable.data.tools.PddAuth
 import com.qzkt.timetable.data.PluginLog
+import com.qzkt.timetable.ui.common.FloatingTabBar
+import com.qzkt.timetable.ui.common.FloatingTabItem
 import com.qzkt.timetable.data.tools.PddExpressApi
 import com.qzkt.timetable.data.tools.PddProfile
 import com.qzkt.timetable.data.tools.PickupCode
@@ -160,9 +162,9 @@ internal object PddSkin {
 }
 
 private val TABS = listOf(
-    Triple("取快递", R.drawable.pdd_tab_package, 0),
-    Triple("身份码", R.drawable.pdd_tab_scan, 1),
-    Triple("个人中心", R.drawable.pdd_tab_person, 2),
+    "取快递" to R.drawable.pdd_tab_package,
+    "身份码" to R.drawable.pdd_tab_scan,
+    "个人中心" to R.drawable.pdd_tab_person,
 )
 
 /**
@@ -305,7 +307,7 @@ fun PddExpressScreen(onBack: () -> Unit) {
             onLoggedIn = { cookie ->
                 scope.launch {
                     store.update { it.copy(cookie = cookie) }
-                    PluginLog.i("菜鸟包裹", "拼多多登录态已保存（" + cookie.length + " 字符）")
+                    PluginLog.i("快递信息", "拼多多登录态已保存（" + cookie.length + " 字符）")
                     showLogin = false
                 }
             },
@@ -331,7 +333,13 @@ fun PddExpressScreen(onBack: () -> Unit) {
             )
         },
         bottomBar = {
-            PddTabBar(selected = tab, onSelect = { tab = it })
+            FloatingTabBar(
+                items = TABS.map { (label, iconRes) ->
+                    FloatingTabItem(label, painterResource(iconRes))
+                },
+                selectedIndex = tab,
+                onSelect = { tab = it },
+            )
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -362,36 +370,6 @@ fun PddExpressScreen(onBack: () -> Unit) {
                     onLogin = { showLogin = true },
                     onOpenPddPage = { showPddPage = true },
                 )
-            }
-        }
-    }
-}
-
-/** 底部三个页签：图标 + 文案，尺寸/颜色照页面 CSS。 */
-@Composable
-private fun PddTabBar(selected: Int, onSelect: (Int) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().background(PddSkin.bg)) {
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(PddSkin.divider))
-        // 页面 CSS：图标距顶 11px + 图标 24px + 文案 13px + 距底 8px ≈ 60dp
-        Row(modifier = Modifier.fillMaxWidth().height(60.dp)) {
-            TABS.forEach { (label, iconRes, index) ->
-                val active = selected == index
-                val tint = if (active) PddSkin.tabActive else PddSkin.sub
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxSize().clickable { onSelect(index) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Image(
-                        painter = painterResource(iconRes),
-                        contentDescription = label,
-                        modifier = Modifier.size(24.dp),
-                        colorFilter = ColorFilter.tint(tint),
-                        contentScale = ContentScale.Fit,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(label, fontSize = 13.sp, color = tint, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal)
-                }
             }
         }
     }

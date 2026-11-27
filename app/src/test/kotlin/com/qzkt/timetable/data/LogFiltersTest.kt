@@ -8,14 +8,14 @@ import org.junit.Test
 /** 插件日志行解析/筛选的测试（日志页「按插件筛」依赖它）。 */
 class LogFiltersTest {
 
-    private val line1 = "2026-11-17 19:00:00.123 INFO/菜鸟包裹: 请求 station/package → HTTP 200，210 字节"
+    private val line1 = "2026-11-17 19:00:00.123 INFO/快递信息: 请求 station/package → HTTP 200，210 字节"
     private val line2 = "2026-11-17 19:00:01.456 WARN/影视: 首页加载失败｜timeout"
     private val line3 = "2026-11-17 19:00:02.789 INFO/App: 应用进程启动"
     private val plain = "2026-11-17 19:00:03.000 一些没有级别前缀的旧日志"
 
     @Test
     fun `从日志行里取插件名`() {
-        assertEquals("菜鸟包裹", LogFilters.pluginTagOf(line1))
+        assertEquals("快递信息", LogFilters.pluginTagOf(line1))
         assertEquals("影视", LogFilters.pluginTagOf(line2))
         assertEquals("App", LogFilters.pluginTagOf(line3))
         assertNull(LogFilters.pluginTagOf(plain))
@@ -25,7 +25,7 @@ class LogFiltersTest {
     @Test
     fun `按插件筛选`() {
         val lines = listOf(line1, line2, line3, plain)
-        assertEquals(listOf(line1), LogFilters.filter(lines, "菜鸟包裹"))
+        assertEquals(listOf(line1), LogFilters.filter(lines, "快递信息"))
         assertEquals(listOf(line2), LogFilters.filter(lines, "影视"))
         assertEquals(lines, LogFilters.filter(lines, null))
     }
@@ -34,7 +34,7 @@ class LogFiltersTest {
     fun `插件清单：已知顺序优先，清单外的也保留`() {
         val lines = listOf(line3, line1, line2, plain)
         val tags = LogFilters.tagsIn(lines, known = PluginLog.PLUGINS)
-        assertEquals(listOf("影视", "菜鸟包裹"), tags.filter { it in PluginLog.PLUGINS })
+        assertEquals(listOf("影视", "快递信息"), tags.filter { it in PluginLog.PLUGINS })
         assertEquals(listOf("App"), tags.filterNot { it in PluginLog.PLUGINS })
     }
 
@@ -63,6 +63,6 @@ class LogFiltersTest {
         val entries = LogFilters.entries(lines)
         assertEquals(2, entries.size)
         assertNull(entries[0].tag)
-        assertEquals("菜鸟包裹", entries[1].tag)
+        assertEquals("快递信息", entries[1].tag)
     }
 }

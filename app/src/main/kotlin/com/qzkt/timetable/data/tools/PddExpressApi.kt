@@ -169,22 +169,22 @@ class PddExpressApi(private val client: OkHttpClient = defaultClient()) {
         val response: Response = try {
             client.newCall(request).execute()
         } catch (e: IOException) {
-            PluginLog.e("菜鸟包裹", "请求 " + path + " 失败", e)
+            PluginLog.e("快递信息", "请求 " + path + " 失败", e)
             throw PddApiException(0, null, "网络请求失败：" + (e.message ?: "无法连接拼多多接口"))
         }
         response.use { resp ->
             val text = resp.body.string()
             if (resp.isSuccessful) {
-                PluginLog.i("菜鸟包裹", path + " → HTTP " + resp.code + "，" + text.length + " 字节")
+                PluginLog.i("快递信息", path + " → HTTP " + resp.code + "，" + text.length + " 字节")
                 return try {
                     JSONObject(text)
                 } catch (e: Exception) {
-                    PluginLog.e("菜鸟包裹", path + " 返回的不是 JSON", e)
+                    PluginLog.e("快递信息", path + " 返回的不是 JSON", e)
                     throw PddApiException(resp.code, null, "接口返回的不是 JSON：" + text.take(120))
                 }
             }
             val mapped = errorFor(resp.code, text)
-            PluginLog.w("菜鸟包裹", path + " → HTTP " + resp.code + "：" + mapped.message)
+            PluginLog.w("快递信息", path + " → HTTP " + resp.code + "：" + mapped.message)
             throw mapped
         }
     }

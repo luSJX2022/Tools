@@ -50,7 +50,7 @@ internal const val PDD_HOME_URL = "https://mdkd.pinduoduo.com/package?entry_sour
 internal const val PDD_LOGIN_URL = "https://mobile.yangkeduo.com/login.html"
 
 /**
- * 把拼多多的「取快递」页面用 WebView 嵌进菜鸟包裹。
+ * 把拼多多的「取快递」页面用 WebView 嵌进快递信息。
  *
  * 与原生「我的快递 / 收件码」互补：原生接口只拿得到结构化数据，
  * 页面里还有物流详情、取件记录、身份码入口等，直接嵌页面最省事。
