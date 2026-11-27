@@ -64,6 +64,7 @@ import com.qzkt.timetable.ui.player.PlayerScreen
 import com.qzkt.timetable.ui.player.ResolveScreen
 import com.qzkt.timetable.ui.tools.ParcelPickupScreen
 import com.qzkt.timetable.ui.tools.KeyCheckScreen
+import com.qzkt.timetable.ui.tools.RiziScreen
 import com.qzkt.timetable.ui.settings.SettingsScreen
 import com.qzkt.timetable.ui.settings.AppLogsScreen
 import com.qzkt.timetable.ui.setup.SetupScreen
@@ -118,6 +119,8 @@ private object Routes {
     const val PARCEL = "parcel"
     /** 离线 P2P / WireGuard 密钥校验工具。 */
     const val KEYCHECK = "keycheck"
+    /** 倒数日：纪念日 / 生日 / 出行的天数倒数。 */
+    const val RIZI = "rizi"
     const val ACCOUNT = "account"
 }
 
@@ -410,6 +413,7 @@ fun QzktApp(
                         onOpenYxy = { navController.navigate(Routes.YXY) },
                         onOpenParcel = { navController.navigate(Routes.PARCEL) },
                         onOpenKeyCheck = { navController.navigate(Routes.KEYCHECK) },
+                        onOpenRizi = { navController.navigate(Routes.RIZI) },
                     )
                 }
 
@@ -427,6 +431,10 @@ fun QzktApp(
 
                 composable(Routes.KEYCHECK) {
                     KeyCheckScreen(onBack = { navController.popBackStack() })
+                }
+
+                composable(Routes.RIZI) {
+                    RiziScreen(onBack = { navController.popBackStack() })
                 }
 
                 composable(Routes.GRADES) {

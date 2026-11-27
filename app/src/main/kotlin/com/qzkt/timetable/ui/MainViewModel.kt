@@ -416,6 +416,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             "resolve" -> container.resolveHistoryStore.clear()
             "anime" -> container.animeStore.clearPluginData()
             "cidaren" -> container.cidarenStore.clearPluginData()
+            "rizi" -> container.riziStore.clearPluginData()
             "yxy" -> clearYxyPluginData(container.appContext)
             "parcel" -> clearParcelPickupData(container.appContext)
             "keycheck" -> Unit

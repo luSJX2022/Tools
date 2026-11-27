@@ -8,6 +8,7 @@ import com.qzkt.timetable.data.PluginLog
 import com.qzkt.timetable.data.TimetableRepository
 import com.qzkt.timetable.data.TimetableStore
 import com.qzkt.timetable.data.anime.AnimeStore
+import com.qzkt.timetable.data.rizi.RiziStore
 import com.qzkt.timetable.data.backup.BackupManager
 import com.qzkt.timetable.data.book.BookStore
 import com.qzkt.timetable.cidaren.CidarenStore
@@ -36,6 +37,8 @@ class AppContainer(context: Context) {
     val bookStore = BookStore(appContext)
 
     val cidarenStore = CidarenStore(appContext)
+
+    val riziStore = RiziStore(appContext)
 
     val resolveHistoryStore = ResolveHistoryStore(appContext)
 

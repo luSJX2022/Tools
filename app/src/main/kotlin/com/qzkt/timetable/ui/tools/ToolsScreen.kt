@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -107,6 +108,8 @@ fun ToolsScreen(
     onOpenYxy: () -> Unit = {},
     onOpenParcel: () -> Unit = {},
     onOpenKeyCheck: () -> Unit = {},
+    /** 倒数日：纪念日 / 生日 / 出行等日子的天数倒数。 */
+    onOpenRizi: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
 ) {
     val today = remember { LocalDate.now() }
@@ -198,6 +201,14 @@ fun ToolsScreen(
                 subtitle = { "离线检查 WireGuard 密钥、指纹与配置，可扫码导入" },
                 clearDataDescription = "不保存验证输入；仅保留当前页面内存中的内容",
                 onClick = onOpenKeyCheck,
+            ),
+            ToolSpec(
+                key = "rizi",
+                icon = Icons.Default.EventNote,
+                title = "倒数日",
+                subtitle = { "纪念日、生日、出行的天数倒数，支持每年重复" },
+                clearDataDescription = "全部倒数日记录（rizi.json）",
+                onClick = onOpenRizi,
             ),
         ).associateBy { it.key }
     }
