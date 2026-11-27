@@ -175,7 +175,7 @@ class MacCmsSource(
 }
 
 /**
- * 内置苹果 CMS 影视源。type_id 按 2026-10 实测的各源 class 数组写死；
+ * 内置苹果 CMS 影视源。type_id 按 2026-11 实测的各源 class 数组写死；
  * 「电影」「剧集」等聚合页签用逗号拼接叶子分类（已剔除伦理/理论这类）。
  * 某个源失效时可在设置页换源，也可以把它的条目从 [all] 里删掉。
  */
@@ -254,6 +254,32 @@ object VideoSources {
                 "综艺" to "25,26,27,28",
                 "短剧" to "41,54,55,56,57,58,59",
                 "纪录片" to "21",
+            ),
+        ),
+        MacCmsSource(
+            key = "hongniu",
+            name = "红牛资源",
+            baseUrl = "https://www.hongniuzy3.com",
+            categories = listOf(
+                "电影" to "5,6,7,8,9,10,11",
+                "剧集" to "12,13,14,15,16,17",
+                "动漫" to "20,36,37,38",
+                "综艺" to "39,40,41,42",
+                "短剧" to "43,44,45,46,47,48,49,50,51",
+                "纪录片" to "19",
+            ),
+        ),
+        MacCmsSource(
+            key = "jinying",
+            name = "金鹰资源",
+            baseUrl = "https://jinyingzy.com",
+            categories = listOf(
+                "电影" to "9,10,11,12,13,14,15",
+                "剧集" to "3,4,5,6,7,28,20",
+                "动漫" to "23,24,25,26",
+                "综艺" to "36,37,38,39",
+                "短剧" to "40,41,42,43,44,45,46,47,48",
+                "纪录片" to "16",
             ),
         ),
         InternetArchiveSource(),
