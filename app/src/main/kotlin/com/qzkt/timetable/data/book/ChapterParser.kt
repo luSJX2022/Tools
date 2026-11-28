@@ -1,5 +1,7 @@
 package com.qzkt.timetable.data.book
 
+import com.qzkt.timetable.data.PluginLog
+
 /**
  * 从正文里认出章节标题，给阅读页的「目录」用。
  *
@@ -22,19 +24,58 @@ object ChapterParser {
     /** 中文数字 + 章回节卷篇集。 */
     private val CN_NUMBER = "0-9零〇一二三四五六七八九十百千两"
 
-    private val NUMBERED = Regex(
-        "^\\s*第\\s*[$CN_NUMBER]+\\s*[章回节卷篇集部]",
-    )
+    // 正则全部走 safeRegex()：写错也只是不识别章节，绝不抛到 static init 里
+    private val NUMBERED = safeRegex("^\\s*第\\s*[$CN_NUMBER]+\\s*[章回节卷篇集部]")
 
-    /** 不带「第」的固定章节名。 */
-    private val SPECIAL = Regex(
-        "^\\s*(序章|序言|自序|楔子|引子|前言|后记|尾声|终章|番外|附录)\\b?",
-    )
+    /**
+     * 不带「第」的固定章节名。
+     *
+     * 注意这里**不能**写 `\\b?` —— 对零宽断言加量词在桌面 JVM 上是合法的，
+     * 但 Android 的 ICU 正则引擎直接抛 PatternSyntaxException，表现是 App 一打开就崩。
+     * 静态初始化里的正则一旦抛异常就是 ExceptionInInitializerError，整个类都用不了。
+     */
+    private val SPECIAL = safeRegex("^\\s*(序章|序言|自序|楔子|引子|前言|后记|尾声|终章|番外|附录)")
 
-    private val ENGLISH = Regex("^\\s*(?i:chapter)\\s+[0-9IVXLCDMivxlcdm]+")
+    /**
+     * 英文 Chapter。
+     *
+     * 同样避开 `(?i:...)` 这种内联标志组：ICU 支持，但为了和上面一样只用最保守的写法，
+     * 这里直接把大小写变体列出来（chapter / Chapter / CHAPTER 已覆盖实际用法）。
+     */
+    private val ENGLISH = safeRegex("^\\s*([Cc]hapter|CHAPTER|[Cc]HAPTER)\\s+[0-9IVXLCDMivxlcdm]+")
 
     /** 纯目录块的行：标题后面跟一个页码（「第一章 远古9」「第二章 惊艳25」）。 */
-    private val WITH_PAGE_NUMBER = Regex("[$CN_NUMBER]+\\s*$")
+    private val WITH_PAGE_NUMBER = safeRegex("[$CN_NUMBER]+\\s*$")
+
+    /**
+     * 编译正则，失败时返回 null 并在日志里留一条 —— 绝不抛异常。
+     *
+     * 教训：这些正则在 object 的静态初始化里执行，一旦抛 PatternSyntaxException
+     * 就会变成 ExceptionInInitializerError，整个 [ChapterParser] 不可用，
+     * 界面在组合期碰一下就直接闪退（`\\b?` 那次就是这样炸的 —— 桌面 JVM 接受、
+     * Android 的 ICU 引擎拒绝，单测全绿但真机一开就崩）。
+     * 现在的行为是「识别不出章节、目录按钮不出现」，比闪退好得多。
+     */
+    private fun safeRegex(pattern: String): Regex? = try {
+        Regex(pattern)
+    } catch (e: Exception) {
+        PluginLog.e("图书", "章节正则编译失败，将忽略它：" + pattern, e)
+        null
+    }
+
+    /**
+     * 所有正则的原始字符串，供 [ChapterParserTest] 做「ICU 兼容性」检查。
+     *
+     * 单测跑在桌面 JVM 上，而线上跑在 Android 的 ICU 引擎上 —— 有些写法前者接受、
+     * 后者直接抛 PatternSyntaxException。把 pattern 暴露出来，才能用单测守住这条线。
+     */
+    internal val allPatterns: List<String>
+        get() = listOfNotNull(
+            NUMBERED?.pattern,
+            SPECIAL?.pattern,
+            ENGLISH?.pattern,
+            WITH_PAGE_NUMBER?.pattern,
+        )
 
     /** 这一行像不像章节标题。 */
     fun isHeading(line: String): Boolean {
@@ -43,9 +84,9 @@ object ChapterParser {
         // 太长的肯定不是标题：正文里恰好以「第一章」开头的句子要排除。
         // 40 字足够容纳「第十二章 血战惊魂（上）」这类带副标题的章节名。
         if (text.length > MAX_HEADING_LENGTH) return false
-        return NUMBERED.containsMatchIn(text) ||
-            SPECIAL.containsMatchIn(text) ||
-            ENGLISH.containsMatchIn(text)
+        return NUMBERED?.containsMatchIn(text) == true ||
+            SPECIAL?.containsMatchIn(text) == true ||
+            ENGLISH?.containsMatchIn(text) == true
     }
 
     /**
@@ -88,7 +129,7 @@ object ChapterParser {
 
     /** 目录行里夹的页码，用于给界面提示（目前只在测试里用）。 */
     internal fun looksLikeTocEntry(line: String): Boolean =
-        isHeading(line) && WITH_PAGE_NUMBER.containsMatchIn(line.trim())
+        isHeading(line) && WITH_PAGE_NUMBER?.containsMatchIn(line.trim()) == true
 
     /** 标题最长字数；超过就是正文句子。 */
     private const val MAX_HEADING_LENGTH = 40

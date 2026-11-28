@@ -126,4 +126,45 @@ class ChapterParserTest {
         assertTrue(ChapterParser.looksLikeTocEntry("第二章 惊艳25"))
         assertFalse(ChapterParser.looksLikeTocEntry("第一章 远古"))
     }
+
+    /* ---------------- ICU 兼容性防线 ---------------- */
+
+    /**
+     * 守住「桌面 JVM 能编、Android ICU 不能编」这一类写法。
+     *
+     * 背景：`\b?`（给零宽断言加量词）在桌面 JVM 合法，Android 的 ICU 引擎直接抛
+     * PatternSyntaxException。它又发生在 object 静态初始化里，于是变成
+     * ExceptionInInitializerError —— App 一打开就闪退，而所有单测全绿。
+     *
+     * 桌面 JVM 无法真实模拟 ICU，所以这里改成**黑名单检查**：只要 pattern 里出现
+     * 已知会让 ICU 报错的构造就失败。宁可误报也不放过。
+     */
+    @Test
+    fun `正则不使用 ICU 不兼容的写法`() {
+        val banned = listOf(
+            "\\b?" to "对零宽断言 \\b 加量词",
+            "\\B?" to "对零宽断言 \\B 加量词",
+            "\\A?" to "对零宽断言 \\A 加量词",
+            "\\z?" to "对零宽断言 \\z 加量词",
+            "\\Z?" to "对零宽断言 \\Z 加量词",
+        )
+        val patterns = ChapterParser.allPatterns
+        assertTrue("至少要暴露一条正则", patterns.isNotEmpty())
+        for (pattern in patterns) {
+            for ((token, why) in banned) {
+                assertFalse(
+                    "正则 \"$pattern\" 含 ICU 不兼容写法 $token（$why），真机会崩在静态初始化",
+                    pattern.contains(token),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `所有正则在桌面 JVM 上可编译`() {
+        // 桌面侧的基本保障：pattern 至少是合法的 Java 正则
+        for (pattern in ChapterParser.allPatterns) {
+            Regex(pattern)
+        }
+    }
 }
