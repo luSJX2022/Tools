@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -47,10 +48,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qzkt.timetable.data.book.Book
 import com.qzkt.timetable.data.book.BookSources
+import com.qzkt.timetable.data.book.ChapterParser
 import com.qzkt.timetable.data.book.DocxText
 import com.qzkt.timetable.data.book.OnlineChapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /* ---------------- 夜间配色 ---------------- */
@@ -99,6 +102,7 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
     var text by remember { mutableStateOf<String?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var lastIndex by remember { mutableIntStateOf(book.lastIndex) }
+    val scope = rememberCoroutineScope()
 
     val bgColor = if (night) READER_NIGHT_BG else MaterialTheme.colorScheme.background
     val textColor = if (night) READER_NIGHT_TEXT else MaterialTheme.colorScheme.onBackground
@@ -116,6 +120,10 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
     val paragraphs = remember(text) {
         text?.replace("\r\n", "\n")?.split('\n').orEmpty()
     }
+    // 章节目录：从正文里认「第一章 / 序章 / Chapter 1」这类标题。
+    // 认不到就返回空列表，「目录」按钮不出现 —— 不硬塞一个空面板。
+    val chapters = remember(paragraphs) { ChapterParser.parse(paragraphs) }
+    var showCatalog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     // 恢复上次进度：段落总数和记录时一致才跳（文件被改过就不乱跳）
@@ -145,6 +153,9 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
         night = night,
         onBack = onBack,
         bottomBar = {
+            if (chapters.isNotEmpty()) {
+                TextButton(onClick = { showCatalog = true }) { Text("目录", color = textColor) }
+            }
             TextButton(onClick = { viewModel.setFontSize(fontSize - 1) }) { Text("A-", color = textColor) }
             TextButton(onClick = { viewModel.setFontSize(fontSize + 1) }) { Text("A+", color = textColor) }
             TextButton(onClick = { viewModel.setNight(!night) }) {
@@ -190,6 +201,59 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
             }
         }
     }
+
+    if (showCatalog) {
+        CatalogDialog(
+            chapters = chapters,
+            currentIndex = chapters.indexOfLast { it.index <= lastIndex }.coerceAtLeast(0),
+            textColor = textColor,
+            onSelect = { chapter ->
+                showCatalog = false
+                // 跳到该章节所在段落（协程里滚，避免长列表同步阻塞）
+                scope.launch { listState.scrollToItem(chapter.index) }
+            },
+            onDismiss = { showCatalog = false },
+        )
+    }
+}
+
+/**
+ * 目录弹窗：章节标题列表，点一条跳到那一段。
+ *
+ * 本地书的目录只有段落下标，没有「第几章」这种结构化信息，所以直接显示原文标题。
+ */
+@Composable
+private fun CatalogDialog(
+    chapters: List<ChapterParser.Chapter>,
+    currentIndex: Int,
+    textColor: Color,
+    onSelect: (ChapterParser.Chapter) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("目录（共 ${chapters.size} 章）") },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                items(chapters.size) { i ->
+                    val chapter = chapters[i]
+                    Text(
+                        text = chapter.title,
+                        fontSize = 14.sp,
+                        fontWeight = if (i == currentIndex) FontWeight.Bold else FontWeight.Normal,
+                        color = if (i == currentIndex) MaterialTheme.colorScheme.primary else textColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(chapter) }
+                            .padding(vertical = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
 }
 
 // ---------- 在线书源 ----------

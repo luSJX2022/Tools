@@ -1,0 +1,129 @@
+package com.qzkt.timetable.data.book
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 章节标题识别 + 目录块剔除。
+ *
+ * 重点其实是**目录块**：很多 docx 正文开头就排着「第一章 远古9」这样一串目录行，
+ * 它们同样命中标题规则。如果不去掉，点「第一章」会跳到目录页而不是正文。
+ */
+class ChapterParserTest {
+
+    @Test
+    fun `认中文第N章`() {
+        assertTrue(ChapterParser.isHeading("第一章 远古"))
+        assertTrue(ChapterParser.isHeading("第十二章 惊艳"))
+        assertTrue(ChapterParser.isHeading("第3章 回归"))
+        assertTrue(ChapterParser.isHeading("第二十三回 大闹"))
+        assertTrue(ChapterParser.isHeading("第二节 概述"))
+        assertTrue(ChapterParser.isHeading("第四卷 风起"))
+        assertTrue(ChapterParser.isHeading("第五篇 终局"))
+    }
+
+    @Test
+    fun `认固定章节名`() {
+        assertTrue(ChapterParser.isHeading("序章"))
+        assertTrue(ChapterParser.isHeading("楔子"))
+        assertTrue(ChapterParser.isHeading("引子"))
+        assertTrue(ChapterParser.isHeading("前言"))
+        assertTrue(ChapterParser.isHeading("后记"))
+        assertTrue(ChapterParser.isHeading("番外 那年夏天"))
+    }
+
+    @Test
+    fun `认英文 Chapter`() {
+        assertTrue(ChapterParser.isHeading("Chapter 3"))
+        assertTrue(ChapterParser.isHeading("CHAPTER IV"))
+        assertTrue(ChapterParser.isHeading("chapter 12 The End"))
+    }
+
+    @Test
+    fun `普通正文不算标题`() {
+        assertFalse(ChapterParser.isHeading("他推开门，看见远处站着一个人。"))
+        assertFalse(ChapterParser.isHeading(""))
+        assertFalse(ChapterParser.isHeading("      "))
+    }
+
+    @Test
+    fun `长段落即使以第一章开头也不算标题`() {
+        val longLine = "第一章讲的是主角小时候的故事，那天下着大雨，他一个人走在回家的路上，" +
+            "路边的梧桐叶子全被打落了，他忽然想起母亲说过的话，脚步不由得慢了下来。"
+        assertTrue(longLine.length > 40)
+        assertFalse(ChapterParser.isHeading(longLine))
+    }
+
+    @Test
+    fun `没有标题时返回空列表`() {
+        val paragraphs = listOf("正文一", "正文二", "正文三")
+        assertTrue(ChapterParser.parse(paragraphs).isEmpty())
+    }
+
+    @Test
+    fun `没有目录块时每个标题都保留`() {
+        val paragraphs = listOf(
+            "第一章 远古",
+            "正文段落 1",
+            "正文段落 2",
+            "正文段落 3",
+            "第二章 惊艳",
+            "正文段落 4",
+            "正文段落 5",
+            "正文段落 6",
+        )
+        val chapters = ChapterParser.parse(paragraphs)
+        assertEquals(listOf("第一章 远古", "第二章 惊艳"), chapters.map { it.title })
+        assertEquals(listOf(0, 4), chapters.map { it.index })
+    }
+
+    @Test
+    fun `开头的目录块被整段剔除`() {
+        // 模拟截图那种：一串「第N章 xxx 页码」连着排，之后才是正文
+        val toc = listOf(
+            "目录",
+            "第一章 远古9",
+            "第二章 惊艳25",
+            "第三章 小恶魔公主41",
+            "第四章 后羿屠龙57",
+            "第五章 暗战74",
+            "第六章 血战惊魂92",
+        )
+        val body = listOf(
+            "第一章 远古",
+            "正文段落 1",
+            "正文段落 2",
+            "正文段落 3",
+            "正文段落 4",
+            "第二章 惊艳",
+            "正文段落 5",
+            "正文段落 6",
+            "正文段落 7",
+            "正文段落 8",
+        )
+        val chapters = ChapterParser.parse(toc + body)
+
+        // 目录那 6 条被丢掉，只剩下正文里的两章
+        assertEquals(listOf("第一章 远古", "第二章 惊艳"), chapters.map { it.title })
+        // 而且下标指向正文，不是目录
+        assertEquals(toc.size, chapters[0].index)
+    }
+
+    @Test
+    fun `只有两三条带页码标题时不误判成目录`() {
+        // 少于 MIN_TOC_RUN(4) 条，不该被当成目录丢掉
+        val paragraphs = listOf("序章", "引子", "第一章 开始9", "正文段落", "第二章 继续")
+        val chapters = ChapterParser.parse(paragraphs)
+        assertTrue(chapters.isNotEmpty())
+        assertEquals("序章", chapters.first().title)
+    }
+
+    @Test
+    fun `目录行带页码的判定`() {
+        assertTrue(ChapterParser.looksLikeTocEntry("第一章 远古9"))
+        assertTrue(ChapterParser.looksLikeTocEntry("第二章 惊艳25"))
+        assertFalse(ChapterParser.looksLikeTocEntry("第一章 远古"))
+    }
+}
