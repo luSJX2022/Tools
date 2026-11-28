@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,7 +34,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,16 +46,14 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -101,6 +102,7 @@ import com.qzkt.timetable.data.anime.AnimeItem
 import com.qzkt.timetable.data.anime.AnimeProgress
 import com.qzkt.timetable.ui.common.FloatingTabBar
 import com.qzkt.timetable.ui.common.FloatingTabItem
+import com.qzkt.timetable.ui.common.LiquidGlassCard
 import kotlinx.coroutines.delay
 
 /**
@@ -114,6 +116,7 @@ private enum class AnimeTab(val label: String, val inBottomBar: Boolean) {
     FILTER("筛选", true),
     FAVORITES("收藏", true),
     RANK("排行", true),
+    SETTINGS("设置", true),
     HISTORY("历史", false),
 }
 
@@ -125,6 +128,7 @@ private fun AnimeTab.icon(): ImageVector = when (this) {
     AnimeTab.FILTER -> Icons.Default.Tune
     AnimeTab.FAVORITES -> Icons.Default.Bookmark
     AnimeTab.RANK -> Icons.Default.EmojiEvents
+    AnimeTab.SETTINGS -> Icons.Default.Settings
     AnimeTab.HISTORY -> Icons.Default.History
 }
 
@@ -164,9 +168,6 @@ fun AnimeScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var queryInput by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableStateOf(AnimeTab.HOME) }
-    // 影视设置（资源站 / 收藏管理）：原来在设置页，挪到本页右上角更多菜单
-    var showSettings by rememberSaveable { mutableStateOf(false) }
-    var showMenu by remember { mutableStateOf(false) }
 
     // 排行页签第一次打开时才发请求
     LaunchedEffect(tab) {
@@ -187,21 +188,9 @@ fun AnimeScreen(
             onQueryChange = { queryInput = it },
             tab = tab,
             onTabChange = { tab = it },
-            onShowSettings = { showSettings = true },
+            onManageSources = onManageSources,
             onBack = onBack,
             onOpenDetail = onOpenDetail,
-        )
-    }
-
-    if (showSettings) {
-        AnimeSettingsDialog(
-            viewModel = viewModel,
-            favoriteCount = favorites.size,
-            onManageSources = {
-                showSettings = false
-                onManageSources()
-            },
-            onDismiss = { showSettings = false },
         )
     }
 }
@@ -222,12 +211,11 @@ private fun AnimeScaffoldContent(
     onQueryChange: (String) -> Unit,
     tab: AnimeTab,
     onTabChange: (AnimeTab) -> Unit,
-    onShowSettings: () -> Unit,
+    onManageSources: () -> Unit,
     onBack: () -> Unit,
     onOpenDetail: (id: String) -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
-    var showMenu by remember { mutableStateOf(false) }
 
     // 悬浮导航浮在内容之上：底部留白 = 导航条高度 + 上下内边距 + 系统导航栏，
     // 写死 92dp 在手势导航机型上会盖住最后一行。
@@ -252,20 +240,6 @@ private fun AnimeScaffoldContent(
                     }
                     IconButton(onClick = { onTabChange(AnimeTab.HISTORY) }) {
                         Icon(Icons.Default.History, contentDescription = "观看历史")
-                    }
-                    Box {
-                        IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
-                        }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("影视设置") },
-                                onClick = {
-                                    showMenu = false
-                                    onShowSettings()
-                                },
-                            )
-                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -315,6 +289,12 @@ private fun AnimeScaffoldContent(
                         filterAiContent = filterAiContent,
                         onOpenDetail = onOpenDetail,
                         onLoadMore = { viewModel.loadMoreLatest() },
+                    )
+
+                    AnimeTab.SETTINGS -> AnimeSettingsTab(
+                        viewModel = viewModel,
+                        favoriteCount = favorites.size,
+                        onManageSources = onManageSources,
                     )
 
                     AnimeTab.HISTORY -> HistoryGrid(
@@ -615,11 +595,6 @@ private fun FilterTab(
                 .padding(horizontal = PagePadding, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(
-                selected = listState.mode == AnimeListState.Mode.FAVORITES,
-                onClick = { viewModel.showFavorites() },
-                label = { Text("收藏", fontSize = 13.sp) },
-            )
             viewModel.categories.forEach { (label, id) ->
                 FilterChip(
                     selected = listState.mode == AnimeListState.Mode.CATEGORY && listState.categoryId == id,
@@ -778,103 +753,86 @@ private fun LoadingMoreBar() {
     }
 }
 
-/** 影视设置：源管理入口 + 收藏数据管理（右上角更多菜单打开）。 */
+/**
+ * 「设置」页签：影视源管理入口、内容过滤、收藏数据管理。
+ *
+ * 原来是右上角「更多」菜单里弹出的对话框，现在提升为独立页签 ——
+ * 设置项变多了（源管理 / AI 过滤 / 收藏清理），塞在弹窗里要滚很久。
+ */
 @Composable
-private fun AnimeSettingsDialog(
+private fun AnimeSettingsTab(
     viewModel: AnimeViewModel,
     favoriteCount: Int,
     onManageSources: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
     var confirmClearFavorites by remember { mutableStateOf(false) }
+    var confirmClearHistory by remember { mutableStateOf(false) }
+    val sourceKey by viewModel.sourceKey.collectAsStateWithLifecycle()
+    val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val filterAiContent by viewModel.filterAiContent.collectAsStateWithLifecycle()
+    val current = sources.firstOrNull { it.key == sourceKey }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("影视设置") },
-        text = {
-            Column {
-                val sourceKey by viewModel.sourceKey.collectAsStateWithLifecycle()
-                val sources by viewModel.sources.collectAsStateWithLifecycle()
-                val filterAiContent by viewModel.filterAiContent.collectAsStateWithLifecycle()
-                val current = sources.firstOrNull { it.key == sourceKey }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("过滤 AI 影视", fontSize = 14.sp)
-                        Text(
-                            text = "按 AI 标签、资源站分类及常见 AI 短剧标题模式过滤内容",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = filterAiContent,
-                        onCheckedChange = viewModel::setAiContentFilterEnabled,
-                    )
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 10.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onManageSources)
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("影视源管理", fontSize = 14.sp)
-                        Text(
-                            text = "当前 " + (current?.name ?: "无可用源") +
-                                " · 共 ${sources.size} 个可用源",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = "公有领域目录仅收录 API 标注为 Public Domain Mark / CC0 的项目；上传者提供的许可信息仍需自行核验。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = PagePadding),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Spacer(Modifier.height(4.dp))
+        SectionCard(title = "内容") {
+            SettingSwitchRow(
+                title = "过滤 AI 影视",
+                subtitle = "按 AI 标签、资源站分类及常见 AI 短剧标题模式过滤内容",
+                checked = filterAiContent,
+                onCheckedChange = viewModel::setAiContentFilterEnabled,
+            )
+        }
 
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 10.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                )
+        SectionCard(title = "影视源") {
+            SettingNavRow(
+                title = "源管理",
+                subtitle = "当前 " + (current?.name ?: "无可用源") + " · 共 ${sources.size} 个可用源",
+                onClick = onManageSources,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "公有领域目录仅收录 API 标注为 Public Domain Mark / CC0 的项目；上传者提供的许可信息仍需自行核验。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("影视收藏", fontSize = 14.sp)
-                        Text(
-                            text = "本地保存的收藏，观看历史独立管理；" +
-                                if (favoriteCount > 0) "当前 $favoriteCount 部" else "当前暂无",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (favoriteCount > 0) {
-                        TextButton(onClick = { confirmClearFavorites = true }) { Text("清空") }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("完成") }
-        },
-    )
+        SectionCard(title = "数据") {
+            SettingActionRow(
+                title = "影视收藏",
+                subtitle = "本地保存的收藏，观看历史独立管理；" +
+                    if (favoriteCount > 0) "当前 $favoriteCount 部" else "当前暂无",
+                actionLabel = "清空",
+                enabled = favoriteCount > 0,
+                onClick = { confirmClearFavorites = true },
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
+            SettingActionRow(
+                title = "观看历史",
+                subtitle = "记录看过的影片与进度，首页的「继续观看」用的就是它",
+                actionLabel = "清空",
+                enabled = true,
+                onClick = { confirmClearHistory = true },
+            )
+        }
+
+        Text(
+            text = "影视内容全部来自第三方公开接口，本项目只做浏览与播放客户端，不存储、不转码、不代理任何视频。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+    }
 
     if (confirmClearFavorites) {
         AlertDialog(
@@ -891,6 +849,113 @@ private fun AnimeSettingsDialog(
                 TextButton(onClick = { confirmClearFavorites = false }) { Text("取消") }
             },
         )
+    }
+
+    if (confirmClearHistory) {
+        AlertDialog(
+            onDismissRequest = { confirmClearHistory = false },
+            title = { Text("清空观看历史？") },
+            text = { Text("将删除所有影视观看记录，不会影响收藏。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.clearWatchHistory()
+                    confirmClearHistory = false
+                }) { Text("清空") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearHistory = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+/** 设置页里的一张分组卡（标题 + 内容）。 */
+@Composable
+private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    LiquidGlassCard(
+        shape = AbsoluteRoundedCornerShape(22.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            content()
+        }
+    }
+}
+
+/** 带开关的一行。 */
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** 点进去的导航行（右侧箭头）。 */
+@Composable
+private fun SettingNavRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 带右侧动作按钮的一行（如「清空」）。 */
+@Composable
+private fun SettingActionRow(
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (enabled) TextButton(onClick = onClick) { Text(actionLabel) }
     }
 }
 
