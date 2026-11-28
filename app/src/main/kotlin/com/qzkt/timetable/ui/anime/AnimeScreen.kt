@@ -99,6 +99,8 @@ import com.qzkt.timetable.data.anime.AnimeContentFilter
 import com.qzkt.timetable.data.anime.AnimeFavorite
 import com.qzkt.timetable.data.anime.AnimeItem
 import com.qzkt.timetable.data.anime.AnimeProgress
+import com.qzkt.timetable.ui.common.FloatingTabBar
+import com.qzkt.timetable.ui.common.FloatingTabItem
 import kotlinx.coroutines.delay
 
 /** 影视中心底部悬浮导航的页签。 */
@@ -117,6 +119,9 @@ private fun AnimeTab.icon(): ImageVector = when (this) {
     AnimeTab.RANK -> Icons.Default.EmojiEvents
     AnimeTab.HISTORY -> Icons.Default.History
 }
+
+/** 底栏用的页签清单（顺序与 [AnimeTab] 一致）。 */
+private val ANIME_TABS = AnimeTab.entries.map { FloatingTabItem(it.label, it.icon()) }
 
 /* ---------------- 排版基线：各页统一用这几个值，避免各处 padding 不一致 ---------------- */
 private val PagePadding = 12.dp
@@ -217,6 +222,7 @@ private fun AnimeScaffoldContent(
 
     // 悬浮导航浮在内容之上：底部留白 = 导航条高度 + 上下内边距 + 系统导航栏，
     // 写死 92dp 在手势导航机型上会盖住最后一行。
+    // 内容底部留白 = 胶囊高度 + 上下内边距 + 系统手势条（组件内部已加 inset，这里补高度即可）
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val contentBottom = NavBarHeight + NavBarVPad * 2 + navInset
 
@@ -314,9 +320,10 @@ private fun AnimeScaffoldContent(
                 }
             }
 
-            FloatingGlassNavBar(
-                selected = tab,
-                onSelect = onTabChange,
+            FloatingTabBar(
+                items = ANIME_TABS,
+                selectedIndex = tab.ordinal,
+                onSelect = { onTabChange(AnimeTab.entries[it]) },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -617,108 +624,6 @@ private fun FilterTab(
             viewModel = viewModel,
             filterAiContent = filterAiContent,
             onOpenDetail = onOpenDetail,
-        )
-    }
-}
-
-/** 悬浮液态玻璃底栏：半透明渐变 + 顶部高光 + 细白边，选中项带主色药丸底。 */
-@Composable
-private fun FloatingGlassNavBar(
-    selected: AnimeTab,
-    onSelect: (AnimeTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(28.dp)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(62.dp)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = shape,
-                    ambientColor = Color.Black.copy(alpha = 0.25f),
-                    spotColor = Color.Black.copy(alpha = 0.35f),
-                )
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.58f),
-                        ),
-                    ),
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.30f), shape),
-        ) {
-            // 顶上一道玻璃高光
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.16f),
-                                Color.White.copy(alpha = 0.04f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-            )
-            Row(Modifier.matchParentSize().padding(horizontal = 6.dp)) {
-                AnimeTab.entries.forEach { item ->
-                    GlassNavItem(
-                        tab = item,
-                        selected = item == selected,
-                        onClick = { onSelect(item) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassNavItem(
-    tab: AnimeTab,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val active = MaterialTheme.colorScheme.primary
-    val inactive = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (selected) active.copy(alpha = 0.26f) else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                tab.icon(),
-                contentDescription = tab.label,
-                tint = if (selected) active else inactive,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Text(
-            text = tab.label,
-            fontSize = 11.sp,
-            color = if (selected) active else inactive,
-            maxLines = 1,
         )
     }
 }

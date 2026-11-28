@@ -488,7 +488,7 @@ WebView 里登录 → 会话 cookie 存进设置 → 后台定时同步拿这个
 | 背景录制 | `MainActivity` 用 `LiquidGlassBackdropHost` 把渐变背景录进 GraphicsLayer，控件据此采样 |
 | `glassSurface()` | 任意 Composable 加液态玻璃底板：`vibrancy()` 提饱和 + `blur()` 模糊 + `lens()` 折射 + 边缘高光 + 投影 |
 | `LiquidGlassCard` | 玻璃卡片，圆角 24dp；`GlassCard` 已切到它 |
-| `FloatingTabBar` | 悬浮胶囊底栏（全局底栏 + 快递信息页共用），选中项圆形高亮自 0 弹出 |
+| `FloatingTabBar` | 悬浮胶囊底栏，**所有多页签工具统一用它**：工具页 / 教务（课表·成绩·考试·选课）/ 图书（书架·书城）/ 影视（推荐·筛选·番剧·排行·历史）/ 四级词库（练习·词库·错题·设置）/ 快递信息（取快递·身份码·个人中心）。系统手势条 inset 由组件自己处理 |
 
 **两个必须知道的坑**：
 

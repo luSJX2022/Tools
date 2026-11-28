@@ -285,7 +285,6 @@ fun QzktApp(
                             restoreState = true
                         }
                     },
-                    modifier = Modifier.navigationBarsPadding(),
                 )
             }
         },

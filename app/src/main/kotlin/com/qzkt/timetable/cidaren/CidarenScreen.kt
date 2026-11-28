@@ -31,6 +31,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.Settings
+import com.qzkt.timetable.ui.common.FloatingTabBar
+import com.qzkt.timetable.ui.common.FloatingTabItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -86,8 +92,13 @@ import kotlin.math.roundToInt
 /** 正确项的语义绿：不跟随主色，但要同时在浅色 / 深色背景上可读，所以取中间调。 */
 private val CorrectGreen = Color(0xFF2E9E5B)
 
-/** 顶部页签；顺序与 when 分支一一对应。 */
-private val TABS = listOf("练习", "四级词库", "错题本", "设置")
+/** 底栏页签；顺序与下面 when 分支一一对应。 */
+private val CIDAREN_TABS = listOf(
+    FloatingTabItem("练习", Icons.Default.Quiz),
+    FloatingTabItem("四级词库", Icons.AutoMirrored.Filled.MenuBook),
+    FloatingTabItem("错题本", Icons.Default.EditNote),
+    FloatingTabItem("设置", Icons.Default.Settings),
+)
 
 /** 速查页的筛选范围。 */
 private const val SCOPE_CET4 = "四级"
@@ -153,28 +164,19 @@ fun CidarenScreen(onBack: () -> Unit = {}) {
                 },
             )
         },
+        bottomBar = {
+            FloatingTabBar(
+                items = CIDAREN_TABS,
+                selectedIndex = tab,
+                onSelect = { tab = it },
+            )
+        },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TABS.forEachIndexed { i, name ->
-                    FilterChip(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        label = { Text(name, fontSize = 12.sp) },
-                    )
-                }
-            }
-
             when (tab) {
                 0 -> PracticePage(
                     questions = data.questions,

@@ -75,6 +75,14 @@ import com.qzkt.timetable.data.book.Book
 import com.qzkt.timetable.data.PluginLog
 import com.qzkt.timetable.data.book.BookSources
 import com.qzkt.timetable.data.book.OnlineBook
+import com.qzkt.timetable.ui.common.FloatingTabBar
+import com.qzkt.timetable.ui.common.FloatingTabItem
+
+/** 图书的两个页签：书架 / 书城。 */
+private val BOOK_TABS = listOf(
+    FloatingTabItem("书架", Icons.AutoMirrored.Filled.MenuBook),
+    FloatingTabItem("书城", Icons.Default.Search),
+)
 
 /** 图书工具：书架（本地 TXT）+ 书城（在线书源）。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,6 +159,13 @@ fun BookshelfScreen(
                 }
             }
         },
+        bottomBar = {
+            FloatingTabBar(
+                items = BOOK_TABS,
+                selectedIndex = if (tab == "shelf") 0 else 1,
+                onSelect = { tab = if (it == 0) "shelf" else "store" },
+            )
+        },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -159,32 +174,6 @@ fun BookshelfScreen(
                 .padding(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    LibraryTab(
-                        title = "书架",
-                        selected = tab == "shelf",
-                        count = books.size.takeIf { tab == "shelf" },
-                        modifier = Modifier.weight(1f),
-                        onClick = { tab = "shelf" },
-                    )
-                    LibraryTab(
-                        title = "书城",
-                        selected = tab == "store",
-                        modifier = Modifier.weight(1f),
-                        onClick = { tab = "store" },
-                    )
-                }
-            }
-
             when (tab) {
                 "store" -> {
                     // 进书城时什么都不做就空着不好看：没有搜索结果也没选分类时，自动加载第一个分类
@@ -360,46 +349,6 @@ private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) 
                 TextButton(onClick = { confirmClearBooks = false }) { Text("取消") }
             },
         )
-    }
-}
-
-@Composable
-private fun LibraryTab(
-    title: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    count: Int? = null,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier = modifier
-            .heightIn(min = 46.dp)
-            .clip(RoundedCornerShape(17.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(17.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (count != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    count.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 }
 
