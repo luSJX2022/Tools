@@ -15,13 +15,14 @@ fun LiquidGlassBackdrop(modifier: Modifier = Modifier) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.tertiary
-    val base = if (dark) Color(0xFF0A101A) else Color(0xFFF2F6FC)
+    val base = if (dark) Color(0xFF0D0D0D) else Color(0xFFF2F6FC)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(
             brush = Brush.linearGradient(
                 colors = if (dark) {
-                    listOf(Color(0xFF0B111C), Color(0xFF101A29), Color(0xFF0B1018))
+                    // 中性近黑：叠一点极淡的冷暖过渡，别做出「蓝黑」那种偏色
+                    listOf(Color(0xFF0D0D0D), Color(0xFF131316), Color(0xFF0D0D0D))
                 } else {
                     listOf(Color(0xFFF8FAFF), Color(0xFFEAF1FC), Color(0xFFF5F7FC))
                 },
@@ -32,7 +33,8 @@ fun LiquidGlassBackdrop(modifier: Modifier = Modifier) {
         val thirdCenter = Offset(size.width * 0.34f, size.height * 0.96f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(primary.copy(alpha = if (dark) 0.22f else 0.18f), base.copy(alpha = 0f)),
+                // 深色主题的 primary 是浅灰，光晕要压很低，否则近黑底上会浮出一块灰斑
+                colors = listOf(primary.copy(alpha = if (dark) 0.05f else 0.18f), base.copy(alpha = 0f)),
                 center = firstCenter,
                 radius = size.minDimension * 0.72f,
             ),
@@ -41,7 +43,7 @@ fun LiquidGlassBackdrop(modifier: Modifier = Modifier) {
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(secondary.copy(alpha = if (dark) 0.19f else 0.16f), base.copy(alpha = 0f)),
+                colors = listOf(secondary.copy(alpha = if (dark) 0.04f else 0.16f), base.copy(alpha = 0f)),
                 center = secondCenter,
                 radius = size.minDimension * 0.66f,
             ),
@@ -50,7 +52,7 @@ fun LiquidGlassBackdrop(modifier: Modifier = Modifier) {
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(primary.copy(alpha = if (dark) 0.12f else 0.10f), base.copy(alpha = 0f)),
+                colors = listOf(primary.copy(alpha = if (dark) 0.03f else 0.10f), base.copy(alpha = 0f)),
                 center = thirdCenter,
                 radius = size.minDimension * 0.72f,
             ),

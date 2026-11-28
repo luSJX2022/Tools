@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +35,7 @@ import com.qzkt.timetable.ui.common.LiquidGlassBackdropHost
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.qzkt.timetable.ui.theme.QzktTheme
 import com.qzkt.timetable.ui.theme.ThemeMode
+import com.qzkt.timetable.ui.theme.rememberIsDarkTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -43,6 +45,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 深浅主题都走透明系统栏；图标颜色交给主题（见 setContent 里的 refreshSystemBars）
         enableEdgeToEdge()
 
         // 通知权限：Android 13+ 才有。拒绝不影响主要功能，只是收不到同步失败和上课提醒
@@ -61,6 +64,24 @@ class MainActivity : ComponentActivity() {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val themeMode = remember(settings.themeMode) {
                 runCatching { ThemeMode.valueOf(settings.themeMode) }.getOrDefault(ThemeMode.SYSTEM)
+            }
+
+            // 主题可以是「强制深色」而系统仍是浅色，状态栏图标要跟着主题走，
+            // 不然深色界面顶上会出现看不见的黑图标。
+            val darkTheme = rememberIsDarkTheme(themeMode)
+            LaunchedEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (darkTheme) {
+                        androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (darkTheme) {
+                        androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    },
+                )
             }
 
             QzktTheme(themeMode = themeMode, dynamicColor = settings.dynamicColor) {

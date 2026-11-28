@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,18 @@ import com.qzkt.timetable.data.book.OnlineChapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
+
+/* ---------------- 夜间配色 ---------------- */
+
+/**
+ * 夜间阅读配色：正文纯中性黑（不带任何蓝味），顶栏 / 底栏与正文**同色**。
+ *
+ * 以前正文 #121212、顶栏 #1D1D1D 还带 8dp 投影，正文一滚到顶栏下面就出现
+ * 「分界处不是一个色」的观感 —— 那是两条灰度差 + 投影叠出来的线。
+ * 现在正文、顶栏、底栏统一 #0D0D0D，只剩一条细分隔线。
+ */
+private val READER_NIGHT_BG = Color(0xFF0D0D0D)
+private val READER_NIGHT_TEXT = Color(0xFFC8C8C8)
 
 /**
  * 阅读页。kind = local：整本 txt 读入内存按段落滚；
@@ -87,8 +100,8 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
     var loadError by remember { mutableStateOf<String?>(null) }
     var lastIndex by remember { mutableIntStateOf(book.lastIndex) }
 
-    val bgColor = if (night) Color(0xFF121212) else MaterialTheme.colorScheme.background
-    val textColor = if (night) Color(0xFFC8C8C8) else MaterialTheme.colorScheme.onBackground
+    val bgColor = if (night) READER_NIGHT_BG else MaterialTheme.colorScheme.background
+    val textColor = if (night) READER_NIGHT_TEXT else MaterialTheme.colorScheme.onBackground
 
     LaunchedEffect(book.uri) {
         text = null
@@ -195,9 +208,9 @@ private fun OnlineReader(book: Book, viewModel: BookViewModel, onBack: () -> Uni
     var showCatalog by remember { mutableStateOf(false) }
     var lastIndex by remember { mutableIntStateOf(book.lastIndex) }
 
-    val bgColor = if (night) Color(0xFF121212) else MaterialTheme.colorScheme.background
-    val textColor = if (night) Color(0xFFC8C8C8) else MaterialTheme.colorScheme.onBackground
-    val barColor = if (night) Color(0xF21D1D1D) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+    // 夜间统一用中性黑：正文与上下栏同色，浮层（目录弹窗）才亮一档
+    val bgColor = if (night) READER_NIGHT_BG else MaterialTheme.colorScheme.background
+    val textColor = if (night) READER_NIGHT_TEXT else MaterialTheme.colorScheme.onBackground
 
     // 换章（或重试）时重新拉正文；目录顺路拉一次
     LaunchedEffect(chapterIndex, reloadTick) {
@@ -345,9 +358,10 @@ private fun ReaderScaffold(
     bottomBar: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
     content: @Composable androidx.compose.foundation.layout.BoxScope.(padding: androidx.compose.foundation.layout.PaddingValues) -> Unit,
 ) {
-    val barColor = if (night) Color(0xFF1D1D1D) else MaterialTheme.colorScheme.surfaceVariant
-    val textColor = if (night) Color(0xFFC8C8C8) else MaterialTheme.colorScheme.onBackground
-    val bgColor = if (night) Color(0xFF121212) else MaterialTheme.colorScheme.background
+    val bgColor = if (night) READER_NIGHT_BG else MaterialTheme.colorScheme.background
+    // 夜间：顶栏 / 底栏与正文同色，靠一条细分割线区分，避免「两条不同色的灰」那种接缝。
+    val barColor = if (night) READER_NIGHT_BG else MaterialTheme.colorScheme.surfaceVariant
+    val textColor = if (night) READER_NIGHT_TEXT else MaterialTheme.colorScheme.onBackground
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
@@ -364,21 +378,28 @@ private fun ReaderScaffold(
                 .statusBarsPadding()
                 .align(Alignment.TopCenter),
             color = barColor,
-            shadowElevation = 8.dp,
+            // 夜间不要投影：投影会在正文上压出一条更暗的边，正是那条「分界处」
+            shadowElevation = if (night) 0.dp else 8.dp,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = textColor)
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = textColor)
+                    }
+                    Text(
+                        text = title,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 16.dp),
+                    )
                 }
-                Text(
-                    text = title,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 16.dp),
-                )
+                // 夜间顶栏与正文同色，用一条发丝线代替投影来分隔
+                if (night) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.06f), thickness = 1.dp)
+                }
             }
         }
 
@@ -387,13 +408,18 @@ private fun ReaderScaffold(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter),
             color = barColor,
-            shadowElevation = 8.dp,
+            shadowElevation = if (night) 0.dp else 8.dp,
         ) {
-            Row(
-                modifier = Modifier.navigationBarsPadding(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                bottomBar()
+            Column {
+                if (night) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.06f), thickness = 1.dp)
+                }
+                Row(
+                    modifier = Modifier.navigationBarsPadding(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    bottomBar()
+                }
             }
         }
     }

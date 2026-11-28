@@ -35,14 +35,27 @@ private val LightColors = lightColorScheme(
     surfaceVariant = Color(0xFFE3E8F0),
 )
 
+/**
+ * 深色主题：中性近黑（不带蓝味）。
+ *
+ * 之前是 #11131A 的冷色底，配 #142235 的玻璃色，整体偏蓝；现在改成纯中性灰阶，
+ * 和阅读页夜间模式同一套色 —— 正文纯黑、浮层比正文亮一档，层次靠明度而不是色相。
+ */
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFA7C8FF),
-    onPrimary = Color(0xFF00306B),
-    primaryContainer = Color(0xFF0D47A1),
-    onPrimaryContainer = Color(0xFFD6E4FF),
-    secondary = Color(0xFFB3C8E0),
-    surface = Color(0xFF11131A),
-    surfaceVariant = Color(0xFF2A2F38),
+    primary = Color(0xFFCFD3D8),
+    onPrimary = Color(0xFF1A1C1E),
+    primaryContainer = Color(0xFF2A2D31),
+    onPrimaryContainer = Color(0xFFE8EAEC),
+    secondary = Color(0xFFB6BABE),
+    background = Color(0xFF0D0D0D),
+    onBackground = Color(0xFFE6E6E6),
+    surface = Color(0xFF0D0D0D),
+    onSurface = Color(0xFFE6E6E6),
+    surfaceVariant = Color(0xFF1A1A1C),
+    onSurfaceVariant = Color(0xFF9EA0A4),
+    outline = Color(0xFF3A3C3F),
+    outlineVariant = Color(0xFF2A2C2F),
+    error = Color(0xFFFFB4AB),
 )
 
 private val LiquidGlassShapes = Shapes(
@@ -91,7 +104,8 @@ fun QzktTheme(
 }
 
 private fun ColorScheme.withGlassSurfaces(dark: Boolean): ColorScheme {
-    val tint = if (dark) Color(0xFF142235) else Color(0xFFEAF2FF)
+    // 深色用中性灰玻璃（原来偏蓝），浅色保持淡淡的冷白
+    val tint = if (dark) Color(0xFF16161A) else Color(0xFFEAF2FF)
     val glass = tint.copy(alpha = if (dark) 0.76f else 0.72f)
     val glassSoft = tint.copy(alpha = if (dark) 0.62f else 0.64f)
     val glassStrong = tint.copy(alpha = if (dark) 0.86f else 0.84f)
