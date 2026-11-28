@@ -42,7 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
@@ -103,25 +103,33 @@ import com.qzkt.timetable.ui.common.FloatingTabBar
 import com.qzkt.timetable.ui.common.FloatingTabItem
 import kotlinx.coroutines.delay
 
-/** 影视中心底部悬浮导航的页签。 */
-private enum class AnimeTab(val label: String) {
-    HOME("推荐"),
-    FILTER("筛选"),
-    FAVORITES("番剧"),
-    RANK("排行"),
-    HISTORY("历史"),
+/**
+ * 影视中心的页签。
+ *
+ * [inBottomBar] 决定它出不出现底部导航：观看历史只留右上角那个入口，
+ * 底栏放 4 项更宽松（5 项时字号和点击区都挤）。
+ */
+private enum class AnimeTab(val label: String, val inBottomBar: Boolean) {
+    HOME("推荐", true),
+    FILTER("筛选", true),
+    FAVORITES("收藏", true),
+    RANK("排行", true),
+    HISTORY("历史", false),
 }
+
+/** 底栏实际显示的页签（顺序即显示顺序）。 */
+private val ANIME_BOTTOM_TABS = AnimeTab.entries.filter { it.inBottomBar }
 
 private fun AnimeTab.icon(): ImageVector = when (this) {
     AnimeTab.HOME -> Icons.Default.Home
     AnimeTab.FILTER -> Icons.Default.Tune
-    AnimeTab.FAVORITES -> Icons.Default.Favorite
+    AnimeTab.FAVORITES -> Icons.Default.Bookmark
     AnimeTab.RANK -> Icons.Default.EmojiEvents
     AnimeTab.HISTORY -> Icons.Default.History
 }
 
-/** 底栏用的页签清单（顺序与 [AnimeTab] 一致）。 */
-private val ANIME_TABS = AnimeTab.entries.map { FloatingTabItem(it.label, it.icon()) }
+/** 底栏用的页签清单。 */
+private val ANIME_TABS = ANIME_BOTTOM_TABS.map { FloatingTabItem(it.label, it.icon()) }
 
 /* ---------------- 排版基线：各页统一用这几个值，避免各处 padding 不一致 ---------------- */
 private val PagePadding = 12.dp
@@ -132,10 +140,11 @@ private val NavBarHeight = 62.dp
 private val NavBarVPad = 10.dp
 
 /**
- * 影视中心：首页推荐（banner + 观看历史 + 推荐网格）、筛选搜索、番剧收藏、排行和历史五个页签，
+ * 影视中心：首页推荐（banner + 观看历史 + 推荐网格）、筛选搜索、收藏、排行，共四个底部页签，
  * 底部悬浮液态玻璃导航条。内容衬在 [LiquidGlassBackdrop] 上。
  *
- * 结构参考主流影视 App：顶部返回 + 搜索 / 历史 / 更多，底部页签悬浮不顶满宽度。
+ * 观看历史**不进底栏**，只从右上角那个时钟图标进 —— 底栏放 4 项更宽松。
+ * 顶部固定是：返回 + 搜索 / 历史 / 更多。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -322,8 +331,9 @@ private fun AnimeScaffoldContent(
 
             FloatingTabBar(
                 items = ANIME_TABS,
-                selectedIndex = tab.ordinal,
-                onSelect = { onTabChange(AnimeTab.entries[it]) },
+                // 停在「历史」时底栏没有对应项（-1 表示全不选中），点一项就离开
+                selectedIndex = ANIME_BOTTOM_TABS.indexOf(tab),
+                onSelect = { onTabChange(ANIME_BOTTOM_TABS[it]) },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -1019,7 +1029,7 @@ private fun FavoritesGrid(
             }
         }
         item(key = "favorites_header", span = { GridItemSpan(3) }) {
-            SectionHeader("我的番剧 · " + favorites.size + " 部")
+            SectionHeader("我的收藏 · " + favorites.size + " 部")
         }
         items(favorites, key = { it.source + it.id }) { fav ->
             // 有观看进度时把「看到第几集」并进角标，跟更新信息一起显示
