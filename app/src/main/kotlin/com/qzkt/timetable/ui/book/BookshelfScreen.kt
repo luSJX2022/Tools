@@ -84,7 +84,7 @@ private val BOOK_TABS = listOf(
     FloatingTabItem("书城", Icons.Default.Search),
 )
 
-/** 图书工具：书架（本地 TXT）+ 书城（在线书源）。 */
+/** 图书工具：书架（本地 TXT / DOCX）+ 书城（在线书源）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookshelfScreen(
@@ -113,7 +113,8 @@ fun BookshelfScreen(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }
-            val name = queryDisplayName(context, uri) ?: "未命名.txt"
+            val name = queryDisplayName(context, uri)
+                ?: if (uri.lastPathSegment?.endsWith(".docx", ignoreCase = true) == true) "未命名.docx" else "未命名.txt"
             viewModel.addBook(name, uri.toString())
         }
     }
@@ -150,12 +151,22 @@ fun BookshelfScreen(
         floatingActionButton = {
             if (tab == "shelf") {
                 FloatingActionButton(
-                    onClick = { importLauncher.launch(arrayOf("text/*", "application/octet-stream")) },
+                    onClick = {
+                        // TXT / DOCX 都收：docx 的 MIME 不统一，有些文件管理器报 octet-stream，
+                        // 所以三个都列上，真正的类型由 DocxText 按内容再判一次
+                        importLauncher.launch(
+                            arrayOf(
+                                "text/*",
+                                "application/octet-stream",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            ),
+                        )
+                    },
                     shape = RoundedCornerShape(20.dp),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
-                    Icon(Icons.Default.FileOpen, contentDescription = "导入 TXT")
+                    Icon(Icons.Default.FileOpen, contentDescription = "导入 TXT / DOCX")
                 }
             }
         },
@@ -338,7 +349,7 @@ private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) 
         AlertDialog(
             onDismissRequest = { confirmClearBooks = false },
             title = { Text("清空书架？") },
-            text = { Text("会移除全部书籍（本地 TXT 和在线书）与阅读进度，不影响阅读偏好设置。") },
+            text = { Text("会移除全部书籍（本地 TXT / DOCX 和在线书）与阅读进度，不影响阅读偏好设置。") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.clearAllBooks()
@@ -377,7 +388,7 @@ private fun ShelfTab(
                 )
                 Text("书架还是空的", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "点右下角导入 TXT，或去书城发现一本好书",
+                    "点右下角导入 TXT / DOCX，或去书城发现一本好书",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -689,7 +700,7 @@ private fun BookRow(book: Book, onClick: () -> Unit, onDelete: () -> Unit) {
                 Text(
                     text = when (book.kind) {
                         "online" -> book.author.ifBlank { "在线书籍" }
-                        else -> "本地 TXT"
+                        else -> if (book.name.endsWith(".docx", ignoreCase = true)) "本地 DOCX" else "本地 TXT"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,

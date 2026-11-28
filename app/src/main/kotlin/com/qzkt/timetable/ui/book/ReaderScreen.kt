@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qzkt.timetable.data.book.Book
 import com.qzkt.timetable.data.book.BookSources
+import com.qzkt.timetable.data.book.DocxText
 import com.qzkt.timetable.data.book.OnlineChapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
@@ -402,11 +403,19 @@ private fun progressLabel(lastIndex: Int, total: Int): String =
     if (total <= 0) "0%" else ((lastIndex + 1) * 100 / total).coerceAtMost(100).toString() + "%"
 
 /**
- * 读入整本 txt：先按 UTF-8 解，乱码（替换符）多就退回 GBK —— 中文小说两种编码最常见。
+ * 读入整本书：.docx 走 WordprocessingML 抽文本，其余按纯文本解。
+ *
+ * 纯文本那条路：先按 UTF-8 解，乱码（替换符）多就退回 GBK —— 中文小说两种编码最常见。
+ * docx 判定看内容而不是只看扩展名（有的 ContentProvider 不给文件名）。
  */
-private fun readBookText(context: android.content.Context, uri: Uri): String {
+internal fun readBookText(context: android.content.Context, uri: Uri): String {
     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
         ?: error("打不开这个文件")
+    // 先认 docx：zip 魔数 + 里面真有 word/document.xml
+    if (DocxText.looksLikeDocx(uri.lastPathSegment?.substringAfterLast('/'), bytes)) {
+        return runCatching { DocxText.extract(bytes) }
+            .getOrElse { error("解析 .docx 失败：" + (it.message ?: "格式不对")) }
+    }
     val utf8 = bytes.decodeToString()
     val bad = utf8.count { it == '\uFFFD' }
     return if (bad > utf8.length * 0.01) {
