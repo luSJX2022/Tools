@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -66,7 +67,11 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun YxyScreen(onBack: () -> Unit) {
+internal fun YxyScreen(
+    onBack: () -> Unit,
+    /** 打开独立的宿舍电费页（见 ElectricityScreen）。 */
+    onOpenElectricity: () -> Unit = {},
+) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { YxySecureStore(context) }
     val electricityHistoryStore = remember(context) { ElectricityHistoryStore(context) }
@@ -103,6 +108,11 @@ internal fun YxyScreen(onBack: () -> Unit) {
     var usageRecords by remember { mutableStateOf<List<YxyUsageRecord>>(emptyList()) }
     var usagePage by remember { mutableStateOf(1) }
     var usageHasMore by remember { mutableStateOf(false) }
+    // 旧的「页内电费」区域默认折叠：主入口已经挪到独立页面，这里保留是为了不丢已有功能，
+    // 用户展开仍然能用（比如独立页里读不到房间时回来对照）。
+    var showInlineElectricity by remember { mutableStateOf(false) }
+    // 独立电费页：整页替换，返回时回到易校园
+    var showElectricityPage by rememberSaveable { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -167,6 +177,15 @@ internal fun YxyScreen(onBack: () -> Unit) {
         }
     }
 
+    if (showElectricityPage) {
+        ElectricityScreen(
+            session = session,
+            onBack = { showElectricityPage = false },
+            onNeedLogin = { showElectricityPage = false },
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -197,6 +216,30 @@ internal fun YxyScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
+            }
+
+            // 电费入口：独立成页，不再需要滚到最底部
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("宿舍电费", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "查余额、每日用电、缴费记录，也能直接充值。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = { showElectricityPage = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (session != null) "打开宿舍电费" else "登录后查电费")
+                    }
+                }
             }
 
             if (loading) {
@@ -408,10 +451,14 @@ internal fun YxyScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    TextButton(onClick = { showInlineElectricity = !showInlineElectricity }) {
+                        Text(if (showInlineElectricity) "收起页内电费" else "展开页内电费（旧版）")
+                    }
+                    if (showInlineElectricity) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -851,6 +898,7 @@ internal fun YxyScreen(onBack: () -> Unit) {
                             }
                         }
                 }
+                    }
             }
 
             if (busy) {
@@ -869,7 +917,7 @@ internal fun YxyScreen(onBack: () -> Unit) {
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun ElectricityMeterCard(
+internal fun ElectricityMeterCard(
     meter: YxyElectricityMeter,
     label: String?,
     history: List<ElectricityBalanceSnapshot>,

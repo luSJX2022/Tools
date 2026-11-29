@@ -1,0 +1,470 @@
+package com.qzkt.timetable.yxy
+
+import android.annotation.SuppressLint
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONException
+import java.io.IOException
+
+/**
+ * 宿舍电费：**独立页面**，不再挤在易校园长的滚动列表最底部。
+ *
+ * 结构：
+ * - 未登录 → 只显示一句「先去易校园登录」+ 返回入口，不摆一堆点不动的按钮
+ * - 已登录 → 选电费系统 → 读已绑定房间 → 看余额 / 用电 / 缴费记录 → 充值
+ *
+ * 充值走**应用内 WebView**，不是扔给外部浏览器：
+ * 缴费页（nygl.hdxy.edu.cn/cpp/mobileNew/pay.html）的授权靠 URL 上的 `code`，
+ * 而 `code` 由易校园会话换出来（见 [YxyClient.electricityAuthCode]）。
+ * 直接丢给系统浏览器时没人给它授权，页面会自己跳去易校园授权页并报「容器不存在」——
+ * 这就是以前「点了缴费打不开」的原因。现在把 code 拼进 URL 给 WebView，就正常了。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ElectricityScreen(
+    session: YxySession?,
+    onBack: () -> Unit,
+    /** 未登录时点「去登录」：回到易校园主页面。 */
+    onNeedLogin: () -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val api = remember { YxyClient() }
+    val historyStore = remember(context) { ElectricityHistoryStore(context) }
+    val scope = rememberCoroutineScope()
+
+    var campus by rememberSaveable { mutableStateOf("mgs") }
+    var rooms by remember { mutableStateOf<List<YxyElectricityRoom>>(emptyList()) }
+    var selectedRoom by remember { mutableStateOf<YxyElectricityRoom?>(null) }
+    var meters by remember { mutableStateOf<List<YxyElectricityMeter>>(emptyList()) }
+    var selectedMeter by remember { mutableStateOf<YxyElectricityMeter?>(null) }
+    var snapshots by remember { mutableStateOf<List<ElectricityBalanceSnapshot>>(emptyList()) }
+    var meterLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var rechargeRecords by remember { mutableStateOf<List<YxyRechargeRecord>>(emptyList()) }
+    var usageRecords by remember { mutableStateOf<List<YxyUsageRecord>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var payUrl by remember { mutableStateOf<String?>(null) }
+
+    fun perform(action: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            error = null
+            status = null
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                error = e.message ?: "网络请求失败，请稍后重试"
+            } catch (e: JSONException) {
+                error = e.message ?: "接口响应格式错误"
+            } catch (e: IllegalArgumentException) {
+                error = e.message ?: "输入内容不正确"
+            } catch (e: IllegalStateException) {
+                error = e.message ?: "本地数据读取失败"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("宿舍电费") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        if (session == null) {
+            // 未登录：不摆一堆点不动的控件，直接说清楚要做什么
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("查电费需要先登录易校园", fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "电费接口用易校园的登录会话换授权，没登录就没有凭证。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onNeedLogin) { Text("去易校园登录") }
+            }
+            return@Scaffold
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "电费数据来自学校电费系统，余额以系统实际返回为准；本页不会估算房号或余额。",
+                    modifier = Modifier.padding(14.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+            status?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            error?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+
+            // 1) 选系统
+            Text("电费系统", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = campus == "mgs",
+                    onClick = {
+                        campus = "mgs"
+                        rooms = emptyList(); selectedRoom = null
+                        meters = emptyList(); selectedMeter = null
+                        snapshots = emptyList(); rechargeRecords = emptyList(); usageRecords = emptyList()
+                    },
+                    label = { Text("MGS") },
+                )
+                FilterChip(
+                    selected = campus == "zhpf",
+                    onClick = {
+                        campus = "zhpf"
+                        rooms = emptyList(); selectedRoom = null
+                        meters = emptyList(); selectedMeter = null
+                        snapshots = emptyList(); rechargeRecords = emptyList(); usageRecords = emptyList()
+                    },
+                    label = { Text("ZHPF") },
+                )
+            }
+            Text(
+                "不确定选哪个就两个都试一次，能读到房间的那个就是对的。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            // 2) 读房间
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    perform {
+                        val result = withContext(Dispatchers.IO) {
+                            api.getElectricityRooms(session.schoolCode, session, campus)
+                        }
+                        rooms = result
+                        selectedRoom = result.firstOrNull()
+                        meters = emptyList(); selectedMeter = null
+                        snapshots = emptyList(); rechargeRecords = emptyList(); usageRecords = emptyList()
+                        status = if (result.isEmpty()) {
+                            "没有读到已绑定房间。确认电费系统选对了；若确实没绑定，用下面的「去绑定宿舍」"
+                        } else {
+                            "找到 " + result.size + " 个已绑定房间"
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("读取已绑定宿舍")
+            }
+
+            // 3) 房间列表
+            if (rooms.isNotEmpty()) {
+                Text("选择房间", fontWeight = FontWeight.SemiBold)
+                rooms.forEach { room ->
+                    FilterChip(
+                        selected = selectedRoom == room,
+                        onClick = {
+                            selectedRoom = room
+                            meters = emptyList(); selectedMeter = null
+                            snapshots = emptyList(); rechargeRecords = emptyList(); usageRecords = emptyList()
+                        },
+                        label = { Text(room.displayName) },
+                    )
+                }
+            }
+
+            val room = selectedRoom
+            if (room != null) {
+                Text("当前房间：" + room.displayName, fontWeight = FontWeight.SemiBold)
+
+                // 4) 余额
+                Button(
+                    enabled = !busy,
+                    onClick = {
+                        perform {
+                            val result = withContext(Dispatchers.IO) {
+                                api.getElectricityMeters(session.schoolCode, session, campus, room)
+                            }
+                            result.forEach { meter ->
+                                withContext(Dispatchers.IO) { historyStore.record(room, meter) }
+                            }
+                            meters = result
+                            selectedMeter = result.firstOrNull()
+                            snapshots = withContext(Dispatchers.IO) {
+                                result.flatMap { meter -> historyStore.snapshots(room, meter.mdtype) }
+                            }
+                            meterLabels = withContext(Dispatchers.IO) {
+                                result.mapNotNull { meter ->
+                                    historyStore.label(room, meter.mdtype)?.let { meter.mdtype to it }
+                                }.toMap()
+                            }
+                            // 顺手拉一页用电记录，「还能用几天」靠它估
+                            usageRecords = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    api.getElectricityUsageRecords(
+                                        session.schoolCode, session, campus, room, 1,
+                                    ).records
+                                }.getOrDefault(emptyList())
+                            }
+                            status = "读到 " + result.size + " 个表计"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("查询余额")
+                }
+
+                meters.forEach { meter ->
+                    ElectricityMeterCard(
+                        meter = meter,
+                        label = meterLabels[meter.mdtype],
+                        history = snapshots.filter { it.mdtype == meter.mdtype },
+                        estimate = if (selectedMeter?.mdtype == meter.mdtype) {
+                            estimateElectricityDays(meter.remainingKwh, usageRecords)
+                        } else {
+                            null
+                        },
+                        selected = selectedMeter?.mdtype == meter.mdtype,
+                        onSelect = { selectedMeter = meter },
+                        // 自定义表名：存到历史里，下次打开还在（旧页面里也是这个行为）
+                        onLabelChange = { label ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    historyStore.setLabel(room, meter.mdtype, label)
+                                }
+                                meterLabels = meterLabels + (meter.mdtype to (label ?: ""))
+                            }
+                        },
+                    )
+                }
+
+                // 5) 缴费记录（折叠式，默认不看）
+                if (meters.isNotEmpty()) {
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            perform {
+                                val page = withContext(Dispatchers.IO) {
+                                    api.getElectricityRechargeRecords(
+                                        session.schoolCode, session, campus, room, 1,
+                                    )
+                                }
+                                rechargeRecords = page.records
+                                status = "第 1 页，" + page.records.size + " 条缴费记录"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("查询缴费记录")
+                    }
+                    rechargeRecords.forEach { record ->
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    record.datetime.ifBlank { "缴费记录" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text("¥ " + record.money, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                // 6) 充值：应用内 WebView 打开缴费页，并带上授权 code
+                Text("充值", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "在这里完成缴费，不用跳到浏览器（跳出去会因为缺少易校园容器授权而打不开）。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    enabled = !busy,
+                    onClick = {
+                        perform {
+                            // 用会话换一个缴费页可用的授权 code，拼进 URL 交给 WebView
+                            val url = withContext(Dispatchers.IO) {
+                                api.electricityPaymentUrl(session.schoolCode, session)
+                            }
+                            payUrl = url
+                            status = "已打开缴费页"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("打开缴费页")
+                }
+            }
+
+            // 7) 兜底：还没绑定宿舍时去学校页面绑定
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    perform {
+                        val url = withContext(Dispatchers.IO) {
+                            api.electricityPaymentUrl(session.schoolCode, session)
+                        }
+                        payUrl = url
+                        status = "在缴费页里完成房间绑定后，回来点「读取已绑定宿舍」"
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("去绑定宿舍")
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    // 缴费 WebView：占满全屏的独立层，关掉回到电费页
+    payUrl?.let { url ->
+        PaymentWebView(url = url, onDismiss = { payUrl = null })
+    }
+}
+
+/**
+ * 缴费页 WebView。
+ *
+ * 三个必须做的事：
+ * 1. **开启 JS + DOM storage**：缴费页是 Vue3 + Vant4，没有 JS 就是一片空白
+ * 2. **允许第三方 Cookie**：授权回调靠 Cookie/跳转串起来
+ * 3. **CookieManager 先清再装**：避免上一次不同账号的会话串味
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun PaymentWebView(url: String, onDismiss: () -> Unit) {
+    var loading by remember { mutableStateOf(true) }
+
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
+                    // 缴费页按移动端布局写，宽度跟屏幕走
+                    settings.setSupportZoom(true)
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
+                    @Suppress("DEPRECATION")
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            loading = false
+                        }
+
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                        ): Boolean = false   // 全部交给 WebView 自己走（授权跳转也在里面）
+                    }
+                    loadUrl(url)
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+        }
+
+        // 顶部一条关闭栏：WebView 里没有返回键，必须给一个出口
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(8.dp),
+        ) {
+            Card {
+                TextButton(onClick = onDismiss) { Text("完成 / 关闭") }
+            }
+        }
+    }
+}

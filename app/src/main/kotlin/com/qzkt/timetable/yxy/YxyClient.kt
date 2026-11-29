@@ -349,22 +349,7 @@ internal class YxyClient(
         .put("platform", "YUNMA_APP")
 
     private fun electricityCookie(schoolCode: String, session: YxySession): String {
-        val authorizationUrl = electricityAuthorizationUrl(schoolCode, session)
-        val noRedirectClient = http.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build()
-        val authCode = noRedirectClient.newCall(
-            Request.Builder()
-                .url(authorizationUrl)
-                .header("User-Agent", userAgent(session.deviceId))
-                .get()
-                .build(),
-        ).execute().use { response ->
-            val location = response.header("Location")
-                ?: throw YxyApiException("宿舍电费授权失败：没有收到授权跳转地址")
-            extractElectricityAuthCode(authorizationUrl, location)
-        }
+        val authCode = electricityAuthCode(schoolCode, session)
         val exchange = Request.Builder()
             .url("$APPLICATION/app/login/getUser4Authorize")
             .header("User-Agent", userAgent(session.deviceId))
@@ -513,6 +498,42 @@ internal class YxyClient(
     private fun md5(value: String): String =
         MessageDigest.getInstance("MD5").digest(value.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { "%02x".format(Locale.ROOT, it) }
+
+    /**
+     * 缴费页 URL（带授权 code），交给应用内 WebView 打开。
+     *
+     * 为什么不能直接用 [schoolDormPaymentUrl]：缴费页 JS 里发现 URL 上没有 `code`
+     * 就会 `location.href` 跳去易校园授权页，而那个授权页要求跑在易校园 App 容器里，
+     * 普通浏览器打开只会看到「容器不存在」。
+     *
+     * 这里先用当前登录会话换一个一次性授权 code（和查电费走同一套授权），
+     * 拼成 `pay.html?code=xxx`。缴费页拿到 code 就直接走 openId → token → 绑房间，
+     * 全程不需要易校园容器。
+     */
+    fun electricityPaymentUrl(schoolCode: String, session: YxySession): String {
+        val code = electricityAuthCode(schoolCode, session)
+        return HDXY_DORM_PAYMENT_URL + "?code=" + java.net.URLEncoder.encode(code, "UTF-8")
+    }
+
+    /** 取一次性授权 code（电费换 cookie 与缴费页都用它）。 */
+    private fun electricityAuthCode(schoolCode: String, session: YxySession): String {
+        val authorizationUrl = electricityAuthorizationUrl(schoolCode, session)
+        val noRedirectClient = http.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        return noRedirectClient.newCall(
+            Request.Builder()
+                .url(authorizationUrl)
+                .header("User-Agent", userAgent(session.deviceId))
+                .get()
+                .build(),
+        ).execute().use { response ->
+            val location = response.header("Location")
+                ?: throw YxyApiException("宿舍电费授权失败：没有收到授权跳转地址")
+            extractElectricityAuthCode(authorizationUrl, location)
+        }
+    }
 
     private companion object {
         const val COMPUS = "https://compus.xiaofubao.com"
