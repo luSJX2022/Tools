@@ -371,25 +371,35 @@ internal fun ElectricityScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("打开缴费页")
+                    Text("打开缴费页充值")
                 }
             }
 
-            // 7) 兜底：还没绑定宿舍时去学校页面绑定
-            OutlinedButton(
-                enabled = !busy,
-                onClick = {
-                    perform {
-                        val url = withContext(Dispatchers.IO) {
-                            api.electricityPaymentUrl(session.schoolCode, session)
+            // 7) 房间没读到时才出现的兜底。
+            // 说明写清楚：绑定要在易校园官方 App 里做，学校缴费页的「立即绑定」按钮
+            // 在未绑定状态下渲染不出来（页面自己的问题，不是我们不支持）。
+            if (rooms.isEmpty()) {
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        perform {
+                            val url = withContext(Dispatchers.IO) {
+                                api.electricityPaymentUrl(session.schoolCode, session)
+                            }
+                            payUrl = url
+                            status = "缴费页里若显示「尚未绑定房间」，请改用易校园 App 完成绑定再回来"
                         }
-                        payUrl = url
-                        status = "在缴费页里完成房间绑定后，回来点「读取已绑定宿舍」"
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("去绑定宿舍")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("打开缴费页看看")
+                }
+                Text(
+                    "绑定房间请在易校园官方 App 里完成：学校缴费页在未绑定状态下不会渲染出「立即绑定」按钮，" +
+                        "在这里点也没有后续步骤。绑定完成后回到本页点「读取已绑定宿舍」即可。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             Spacer(Modifier.height(24.dp))
