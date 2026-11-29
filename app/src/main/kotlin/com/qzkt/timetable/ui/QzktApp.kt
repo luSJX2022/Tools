@@ -494,6 +494,8 @@ fun QzktApp(
                         onBack = { navController.popBackStack() },
                         onOpenDetail = { id -> navController.navigate("anime_detail/$id") },
                         onManageSources = { navController.navigate(Routes.ANIME_SOURCE) },
+                        autoPlayNext = settings.autoPlayNext,
+                        onAutoPlayNextChange = { on -> viewModel.saveSettings { it.copy(autoPlayNext = on) } },
                     )
                 }
 

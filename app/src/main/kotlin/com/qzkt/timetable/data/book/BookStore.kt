@@ -28,6 +28,8 @@ private data class BookStoreData(
     val readerFontSize: Int = 18,
     /** 阅读页夜间模式。 */
     val readerNight: Boolean = false,
+    /** 用户自定义的在线书源（配置驱动）。 */
+    val customSources: List<CustomBookSource> = emptyList(),
 )
 
 /** 书架上的一本书：kind = local（txt 文件）或 online（在线书源）。 */
@@ -84,6 +86,40 @@ class BookStore(private val context: Context) {
     val readerFontSize: Flow<Int> = data.map { it.readerFontSize }
 
     val readerNight: Flow<Boolean> = data.map { it.readerNight }
+
+    /** 用户自定义的在线书源。 */
+    val customSources: Flow<List<CustomBookSource>> = data.map { it.customSources }
+
+    /** 添加 / 覆盖一个自定义源（按 baseUrl 去重）。 */
+    suspend fun addCustomSource(source: CustomBookSource) {
+        context.bookDataStore.edit { prefs ->
+            val existing = decode(prefs[booksKey])
+            val rest = existing.customSources.filterNot { it.key == source.key }
+            prefs[booksKey] = json.encodeToString(
+                BookStoreData.serializer(),
+                existing.copy(customSources = rest + source),
+            )
+        }
+    }
+
+    suspend fun removeCustomSource(key: String) {
+        context.bookDataStore.edit { prefs ->
+            val existing = decode(prefs[booksKey])
+            // 删掉的正好是当前选中的源：退回内置的第一个，避免书城指向一个不存在的源
+            val fallback = if (existing.sourceKey == key) {
+                BookSources.all.first().key
+            } else {
+                existing.sourceKey
+            }
+            prefs[booksKey] = json.encodeToString(
+                BookStoreData.serializer(),
+                existing.copy(
+                    customSources = existing.customSources.filterNot { it.key == key },
+                    sourceKey = fallback,
+                ),
+            )
+        }
+    }
 
     /** 导入一本书；同一地址重复导入只更新名字。返回书籍 id。 */
     suspend fun addBook(name: String, uri: String): String {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -74,6 +75,7 @@ import coil.compose.AsyncImage
 import com.qzkt.timetable.data.book.Book
 import com.qzkt.timetable.data.PluginLog
 import com.qzkt.timetable.data.book.BookSources
+import com.qzkt.timetable.data.book.CustomBookSource
 import com.qzkt.timetable.data.book.OnlineBook
 import com.qzkt.timetable.ui.common.FloatingTabBar
 import com.qzkt.timetable.ui.common.FloatingTabItem
@@ -255,7 +257,9 @@ private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) 
     val night by viewModel.night.collectAsStateWithLifecycle()
     val selectedSourceKey by viewModel.sourceKey.collectAsStateWithLifecycle()
     val books by viewModel.books.collectAsStateWithLifecycle()
+    val customSources by viewModel.customSources.collectAsStateWithLifecycle()
     var confirmClearBooks by remember { mutableStateOf(false) }
+    var showCustomSource by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -278,11 +282,19 @@ private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) 
                             onClick = { viewModel.setOnlineSource(source.key) },
                         )
                         Text(
-                            text = source.name,
+                            text = if (source.key.startsWith("custom:")) source.name + "（自定义）" else source.name,
                             fontSize = 14.sp,
                             modifier = Modifier.weight(1f),
                         )
+                        if (source.key.startsWith("custom:")) {
+                            TextButton(onClick = { viewModel.removeCustomSource(source.key) }) {
+                                Text("删除", fontSize = 12.sp)
+                            }
+                        }
                     }
+                }
+                TextButton(onClick = { showCustomSource = true }) {
+                    Text("+ 添加自定义书源", fontSize = 13.sp)
                 }
 
                 HorizontalDivider(
@@ -361,6 +373,140 @@ private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) 
             },
         )
     }
+
+    if (showCustomSource) {
+        CustomBookSourceDialog(
+            onDismiss = { showCustomSource = false },
+            onSave = { source ->
+                val error = viewModel.addCustomSource(source)
+                if (error == null) {
+                    showCustomSource = false
+                    null
+                } else {
+                    error
+                }
+            },
+        )
+    }
+}
+
+/**
+ * 添加自定义书源的弹窗：填站点地址 + 几个 CSS 选择器。
+ *
+ * 小说站没有像影视站那样的统一接口，每家 HTML 都不一样，所以只能让用户
+ * 把「哪个选择器是搜索结果 / 目录 / 正文」告诉程序。字段说明直接写在输入框下面，
+ * 用户拿着浏览器 F12 就能填对。
+ */
+@Composable
+private fun CustomBookSourceDialog(
+    onDismiss: () -> Unit,
+    /** 返回 null 表示保存成功，否则是给用户看的错误。 */
+    onSave: (CustomBookSource) -> String?,
+) {
+    var name by remember { mutableStateOf("") }
+    var baseUrl by remember { mutableStateOf("") }
+    var searchUrl by remember { mutableStateOf("") }
+    var resultSelector by remember { mutableStateOf("") }
+    var titleSelector by remember { mutableStateOf("a") }
+    var chapterSelector by remember { mutableStateOf("") }
+    var contentSelector by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("添加自定义书源") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "小说站没有统一接口，需要告诉 App 页面上哪块是搜索结果、目录和正文。" +
+                        "用浏览器打开目标站，F12 看元素的 class / id 就能填。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("书源名称") },
+                    placeholder = { Text("例如：某某小说") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    label = { Text("站点地址") },
+                    placeholder = { Text("https://example.com") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = searchUrl,
+                    onValueChange = { searchUrl = it },
+                    label = { Text("搜索地址（{kw} 会被替换）") },
+                    placeholder = { Text("https://example.com/search/{kw}") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = resultSelector,
+                    onValueChange = { resultSelector = it },
+                    label = { Text("搜索结果选择器") },
+                    placeholder = { Text(".bookbox") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = titleSelector,
+                    onValueChange = { titleSelector = it },
+                    label = { Text("书名 / 链接选择器（结果块内）") },
+                    placeholder = { Text("h4 a") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = chapterSelector,
+                    onValueChange = { chapterSelector = it },
+                    label = { Text("章节目录选择器（书籍页内）") },
+                    placeholder = { Text(".listmain a") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = contentSelector,
+                    onValueChange = { contentSelector = it },
+                    label = { Text("正文选择器（章节页内）") },
+                    placeholder = { Text("#content") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val result = onSave(
+                    CustomBookSource(
+                        name = name,
+                        baseUrl = baseUrl,
+                        searchUrl = searchUrl,
+                        resultSelector = resultSelector,
+                        titleSelector = titleSelector,
+                        chapterSelector = chapterSelector,
+                        contentSelector = contentSelector,
+                    ),
+                )
+                error = result
+            }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
 }
 
 @Composable

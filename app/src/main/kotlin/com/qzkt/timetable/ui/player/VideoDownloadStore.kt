@@ -68,7 +68,7 @@ class VideoDownloadStore(private val context: Context) {
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Audio.Media.MIME_TYPE, mimeTypeOf(fileName))
-            put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/" + FOLDER)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/" + VIDEO_DOWNLOAD_FOLDER)
             put(MediaStore.Audio.Media.IS_PENDING, 1)
         }
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -81,7 +81,7 @@ class VideoDownloadStore(private val context: Context) {
         }
         return Target(
             uri = uri,
-            location = Environment.DIRECTORY_MUSIC + "/" + FOLDER + "/" + fileName,
+            location = Environment.DIRECTORY_MUSIC + "/" + VIDEO_DOWNLOAD_FOLDER + "/" + fileName,
             sink = sink,
             commit = {
                 val done = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
@@ -98,7 +98,7 @@ class VideoDownloadStore(private val context: Context) {
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Video.Media.MIME_TYPE, mimeTypeOf(fileName))
-            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/" + FOLDER)
+            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/" + VIDEO_DOWNLOAD_FOLDER)
             // 写完之前标记为 pending，别的应用看不到半成品
             put(MediaStore.Video.Media.IS_PENDING, 1)
         }
@@ -112,7 +112,7 @@ class VideoDownloadStore(private val context: Context) {
         }
         return Target(
             uri = uri,
-            location = Environment.DIRECTORY_MOVIES + "/" + FOLDER + "/" + fileName,
+            location = Environment.DIRECTORY_MOVIES + "/" + VIDEO_DOWNLOAD_FOLDER + "/" + fileName,
             sink = sink,
             commit = {
                 val done = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
@@ -138,8 +138,7 @@ class VideoDownloadStore(private val context: Context) {
             rollback = { runCatching { file.delete() } },
         )
     }
-
-    private companion object {
-        const val FOLDER = "qzkt"
-    }
 }
+
+/** 下载子目录名：Movies/qzkt、Music/qzkt。下载管理按它筛选。 */
+internal const val VIDEO_DOWNLOAD_FOLDER = "qzkt"

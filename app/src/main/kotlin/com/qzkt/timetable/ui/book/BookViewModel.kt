@@ -8,6 +8,8 @@ import com.qzkt.timetable.data.book.Book
 import com.qzkt.timetable.data.book.BookSource
 import com.qzkt.timetable.data.book.BookSources
 import com.qzkt.timetable.data.book.BookStore
+import com.qzkt.timetable.data.book.ConfigBookSource
+import com.qzkt.timetable.data.book.CustomBookSource
 import com.qzkt.timetable.data.book.CategorizedBookSource
 import com.qzkt.timetable.data.book.OnlineBook
 import com.qzkt.timetable.data.PluginLog
@@ -45,11 +47,49 @@ class BookViewModel(private val store: BookStore) : ViewModel() {
     val sourceKey: StateFlow<String> = _sourceKey
 
     val onlineSource: CategorizedBookSource
-        get() = BookSources.byKey(_sourceKey.value) as? CategorizedBookSource
+        get() = sourceOf(_sourceKey.value) as? CategorizedBookSource
             ?: BookSources.all.filterIsInstance<CategorizedBookSource>().first()
 
-    /** 全部内置在线书源（设置页列出来供切换）。 */
-    val availableSources: List<BookSource> get() = BookSources.all
+    /** 用户自定义书源（配置驱动），来自 BookStore。 */
+    private val _customSources = MutableStateFlow<List<CustomBookSource>>(emptyList())
+    val customSources: StateFlow<List<CustomBookSource>> = _customSources
+
+    /**
+     * 全部可用的在线书源：内置的 + 用户自己加的。
+     *
+     * 自定义源用 [ConfigBookSource] 包一层，接口上和内置源完全一样，
+     * 书城 / 搜索 / 阅读页都不用区分来源。
+     */
+    val availableSources: List<BookSource>
+        get() = BookSources.all + _customSources.value.map { ConfigBookSource(it) }
+
+    /** 按 key 找源：先内置、再自定义（custom: 前缀）。 */
+    private fun sourceOf(key: String): BookSource =
+        BookSources.all.firstOrNull { it.key == key }
+            ?: _customSources.value.firstOrNull { it.key == key }?.let { ConfigBookSource(it) }
+            ?: BookSources.all.first()
+
+    /** 添加自定义源；返回错误信息，null = 成功。 */
+    fun addCustomSource(source: CustomBookSource): String? {
+        val clean = source.copy(
+            name = source.name.trim().ifBlank { "我的书源" },
+            baseUrl = source.baseUrl.trim().trimEnd('/'),
+        )
+        if (!clean.baseUrl.startsWith("http://") && !clean.baseUrl.startsWith("https://")) {
+            return "站点地址要以 http:// 或 https:// 开头"
+        }
+        if (clean.searchUrl.isNotBlank() && clean.resultSelector.isBlank()) {
+            return "填了搜索地址，就得同时填「搜索结果」选择器"
+        }
+        if (clean.chapterSelector.isBlank()) return "「章节目录」选择器不能为空"
+        if (clean.contentSelector.isBlank()) return "「正文」选择器不能为空"
+        viewModelScope.launch { store.addCustomSource(clean) }
+        return null
+    }
+
+    fun removeCustomSource(key: String) {
+        viewModelScope.launch { store.removeCustomSource(key) }
+    }
 
     /** 分类页签（显示名），书城分类栏用。 */
     val categories: List<Pair<String, String>> get() = onlineSource.categories
@@ -74,6 +114,7 @@ class BookViewModel(private val store: BookStore) : ViewModel() {
         }
         viewModelScope.launch { store.readerFontSize.collect { _fontSize.value = it } }
         viewModelScope.launch { store.readerNight.collect { _night.value = it } }
+        viewModelScope.launch { store.customSources.collect { _customSources.value = it } }
         // 持久化的书源选择要真的生效（否则重启后总用硬编码的那个）
         viewModelScope.launch {
             store.selectedSource.collect { key ->
@@ -87,7 +128,7 @@ class BookViewModel(private val store: BookStore) : ViewModel() {
 
     /** 书城搜书（用当前选中的在线书源）。 */
     fun search(keyword: String) {
-        val source: BookSource = BookSources.byKey(_sourceKey.value)
+        val source: BookSource = sourceOf(_sourceKey.value)
         val query = keyword.trim()
         if (query.isEmpty() || _searching.value) return
         viewModelScope.launch {

@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -75,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -88,6 +91,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -100,10 +104,14 @@ import com.qzkt.timetable.data.anime.AnimeContentFilter
 import com.qzkt.timetable.data.anime.AnimeFavorite
 import com.qzkt.timetable.data.anime.AnimeItem
 import com.qzkt.timetable.data.anime.AnimeProgress
+import com.qzkt.timetable.ui.player.VideoDownloadManager
 import com.qzkt.timetable.ui.common.FloatingTabBar
 import com.qzkt.timetable.ui.common.FloatingTabItem
 import com.qzkt.timetable.ui.common.LiquidGlassCard
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 影视中心的页签。
@@ -157,6 +165,9 @@ fun AnimeScreen(
     onBack: () -> Unit,
     onOpenDetail: (id: String) -> Unit,
     onManageSources: () -> Unit,
+    /** 「自动连播」：设置在影视自己的设置页里，存 AppSettings。 */
+    autoPlayNext: Boolean = true,
+    onAutoPlayNextChange: (Boolean) -> Unit = {},
 ) {
     val listState by viewModel.list.collectAsStateWithLifecycle()
     val homeFeed by viewModel.home.collectAsStateWithLifecycle()
@@ -189,6 +200,8 @@ fun AnimeScreen(
             tab = tab,
             onTabChange = { tab = it },
             onManageSources = onManageSources,
+            autoPlayNext = autoPlayNext,
+            onAutoPlayNextChange = onAutoPlayNextChange,
             onBack = onBack,
             onOpenDetail = onOpenDetail,
         )
@@ -212,6 +225,8 @@ private fun AnimeScaffoldContent(
     tab: AnimeTab,
     onTabChange: (AnimeTab) -> Unit,
     onManageSources: () -> Unit,
+    autoPlayNext: Boolean,
+    onAutoPlayNextChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenDetail: (id: String) -> Unit,
 ) {
@@ -294,6 +309,8 @@ private fun AnimeScaffoldContent(
                     AnimeTab.SETTINGS -> AnimeSettingsTab(
                         viewModel = viewModel,
                         favoriteCount = favorites.size,
+                        autoPlayNext = autoPlayNext,
+                        onAutoPlayNextChange = onAutoPlayNextChange,
                         onManageSources = onManageSources,
                     )
 
@@ -763,6 +780,8 @@ private fun LoadingMoreBar() {
 private fun AnimeSettingsTab(
     viewModel: AnimeViewModel,
     favoriteCount: Int,
+    autoPlayNext: Boolean,
+    onAutoPlayNextChange: (Boolean) -> Unit,
     onManageSources: () -> Unit,
 ) {
     var confirmClearFavorites by remember { mutableStateOf(false) }
@@ -780,7 +799,17 @@ private fun AnimeSettingsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Spacer(Modifier.height(4.dp))
-        SectionCard(title = "内容") {
+        SectionCard(title = "播放") {
+            SettingSwitchRow(
+                title = "自动连播",
+                subtitle = "一集放完接着放下一集（播放器内也能单独控制）",
+                checked = autoPlayNext,
+                onCheckedChange = onAutoPlayNextChange,
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
             SettingSwitchRow(
                 title = "过滤 AI 影视",
                 subtitle = "按 AI 标签、资源站分类及常见 AI 短剧标题模式过滤内容",
@@ -801,6 +830,10 @@ private fun AnimeSettingsTab(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        SectionCard(title = "下载管理") {
+            DownloadSection()
         }
 
         SectionCard(title = "数据") {
@@ -867,6 +900,144 @@ private fun AnimeSettingsTab(
             },
         )
     }
+}
+
+/**
+ * 下载管理：列出已下载的视频（Movies/qzkt），显示大小与位置，可单个删除或全部清空。
+ *
+ * 下载动作本身在播放页（下载当前这一路），这里只做「回头看」。
+ */
+@Composable
+private fun DownloadSection() {
+    val context = LocalContext.current
+    val manager = remember { VideoDownloadManager(context) }
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<VideoDownloadManager.Item>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteAll by remember { mutableStateOf(false) }
+
+    suspend fun refresh() {
+        items = withContext(Dispatchers.IO) { manager.list() }
+    }
+    LaunchedEffect(Unit) { refresh() }
+
+    val list = items
+    val totalSize = list?.sumOf { it.sizeBytes } ?: 0L
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("已下载视频", fontSize = 14.sp)
+            Text(
+                text = when {
+                    list == null -> "正在统计…"
+                    list.isEmpty() -> "还没有下载过视频（在播放页点下载按钮）"
+                    else -> list.size.toString() + " 个 · 共 " + formatBytesShort(totalSize)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!list.isNullOrEmpty()) {
+            TextButton(
+                enabled = !busy,
+                onClick = { pendingDeleteAll = true },
+            ) { Text("全部删除") }
+        }
+    }
+
+    if (!list.isNullOrEmpty()) {
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        )
+        LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
+            items(list.size) { index ->
+                val item = list[index]
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.name,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = item.readableSize + " · " + item.location,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                val error = manager.delete(item)
+                                busy = false
+                                message = error ?: ("已删除 " + item.name)
+                                refresh()
+                            }
+                        },
+                    ) { Text("删除") }
+                }
+            }
+        }
+    }
+
+    message?.let {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (pendingDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteAll = false },
+            title = { Text("删除全部下载？") },
+            text = { Text("会删掉全部已下载的视频文件，不影响收藏和观看历史。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeleteAll = false
+                    scope.launch {
+                        busy = true
+                        var failed = 0
+                        // forEach 的 lambda 不是 suspend，不能直接调挂起的 delete
+                        val targets = items.orEmpty()
+                        for (item in targets) {
+                            if (manager.delete(item) != null) failed++
+                        }
+                        busy = false
+                        message = if (failed > 0) {
+                            "有 " + failed + " 个文件系统不允许删除，请到相册里手动删除"
+                        } else {
+                            "已删除全部下载"
+                        }
+                        refresh()
+                    }
+                }) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteAll = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+/** 把字节数写成 1.2 GB 这种短标签。 */
+private fun formatBytesShort(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> String.format("%.2f GB", bytes / 1024.0 / 1024 / 1024)
+    bytes >= 1L shl 20 -> String.format("%.1f MB", bytes / 1024.0 / 1024)
+    bytes >= 1L shl 10 -> String.format("%.0f KB", bytes / 1024.0)
+    else -> bytes.toString() + " B"
 }
 
 /** 设置页里的一张分组卡（标题 + 内容）。 */
