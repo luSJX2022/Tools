@@ -30,6 +30,10 @@ private data class BookStoreData(
     val readerNight: Boolean = false,
     /** 用户自定义的在线书源（配置驱动）。 */
     val customSources: List<CustomBookSource> = emptyList(),
+    /** 阅读主题名（ReaderTheme.name）：PAPER / CREAM / GREEN / NIGHT / ASH。 */
+    val readerTheme: String = "PAPER",
+    /** 正文字体：true = 衬线（宋体），false = 无衬线。 */
+    val readerSerif: Boolean = true,
 )
 
 /** 书架上的一本书：kind = local（txt 文件）或 online（在线书源）。 */
@@ -210,7 +214,41 @@ class BookStore(private val context: Context) {
             val existing = decode(prefs[booksKey])
             prefs[booksKey] = json.encodeToString(
                 BookStoreData.serializer(),
-                existing.copy(readerNight = night),
+                // 夜间开关和主题联动：开夜间切到 NIGHT，关掉回到 PAPER
+                existing.copy(
+                    readerNight = night,
+                    readerTheme = if (night) "NIGHT" else if (existing.readerTheme == "NIGHT") "PAPER" else existing.readerTheme,
+                ),
+            )
+        }
+    }
+
+    /** 阅读主题名（ReaderTheme.name）。 */
+    val readerTheme: Flow<String> = data.map { it.readerTheme }
+
+    suspend fun setReaderTheme(theme: String) {
+        context.bookDataStore.edit { prefs ->
+            val existing = decode(prefs[booksKey])
+            prefs[booksKey] = json.encodeToString(
+                BookStoreData.serializer(),
+                existing.copy(
+                    readerTheme = theme,
+                    // 选夜间主题等于开夜间模式，选别的主题等于关掉
+                    readerNight = theme == "NIGHT",
+                ),
+            )
+        }
+    }
+
+    /** 正文字体：衬线 / 无衬线。 */
+    val readerSerif: Flow<Boolean> = data.map { it.readerSerif }
+
+    suspend fun setReaderSerif(serif: Boolean) {
+        context.bookDataStore.edit { prefs ->
+            val existing = decode(prefs[booksKey])
+            prefs[booksKey] = json.encodeToString(
+                BookStoreData.serializer(),
+                existing.copy(readerSerif = serif),
             )
         }
     }

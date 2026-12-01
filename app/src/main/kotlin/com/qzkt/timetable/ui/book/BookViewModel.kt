@@ -10,6 +10,7 @@ import com.qzkt.timetable.data.book.BookSources
 import com.qzkt.timetable.data.book.BookStore
 import com.qzkt.timetable.data.book.ConfigBookSource
 import com.qzkt.timetable.data.book.CustomBookSource
+import com.qzkt.timetable.ui.book.ReaderTheme
 import com.qzkt.timetable.data.book.CategorizedBookSource
 import com.qzkt.timetable.data.book.OnlineBook
 import com.qzkt.timetable.data.PluginLog
@@ -41,6 +42,14 @@ class BookViewModel(private val store: BookStore) : ViewModel() {
 
     private val _night = MutableStateFlow(false)
     val night: StateFlow<Boolean> = _night
+
+    /** 阅读主题（五套：纸白 / 米黄 / 护眼 / 夜间 / 素灰）。 */
+    private val _theme = MutableStateFlow(ReaderTheme.PAPER)
+    val theme: StateFlow<ReaderTheme> = _theme
+
+    /** 正文字体：衬线 / 无衬线。 */
+    private val _serif = MutableStateFlow(true)
+    val serif: StateFlow<Boolean> = _serif
 
     /** 在线书源 key（设置页可切换）。 */
     private val _sourceKey = MutableStateFlow("gutenberg-zh")
@@ -114,6 +123,10 @@ class BookViewModel(private val store: BookStore) : ViewModel() {
         }
         viewModelScope.launch { store.readerFontSize.collect { _fontSize.value = it } }
         viewModelScope.launch { store.readerNight.collect { _night.value = it } }
+        viewModelScope.launch {
+            store.readerTheme.collect { _theme.value = ReaderTheme.ofName(it) }
+        }
+        viewModelScope.launch { store.readerSerif.collect { _serif.value = it } }
         viewModelScope.launch { store.customSources.collect { _customSources.value = it } }
         // 持久化的书源选择要真的生效（否则重启后总用硬编码的那个）
         viewModelScope.launch {
@@ -169,6 +182,15 @@ class BookViewModel(private val store: BookStore) : ViewModel() {
 
     fun setFontSize(size: Int) {
         viewModelScope.launch { store.setReaderFontSize(size) }
+    }
+
+    /** 切阅读主题（会自动同步夜间开关）。 */
+    fun setTheme(theme: ReaderTheme) {
+        viewModelScope.launch { store.setReaderTheme(theme.name) }
+    }
+
+    fun setSerif(serif: Boolean) {
+        viewModelScope.launch { store.setReaderSerif(serif) }
     }
 
     fun setNight(night: Boolean) {

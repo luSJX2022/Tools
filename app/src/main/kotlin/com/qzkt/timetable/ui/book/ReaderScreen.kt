@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,6 +45,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.TextDecrease
+import androidx.compose.material.icons.filled.TextIncrease
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,15 +107,18 @@ fun ReaderScreen(
 private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
-    val night by viewModel.night.collectAsStateWithLifecycle()
+    val serif by viewModel.serif.collectAsStateWithLifecycle()
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
 
     var text by remember { mutableStateOf<String?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var lastIndex by remember { mutableIntStateOf(book.lastIndex) }
+    var showCatalog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val bgColor = if (night) READER_NIGHT_BG else MaterialTheme.colorScheme.background
-    val textColor = if (night) READER_NIGHT_TEXT else MaterialTheme.colorScheme.onBackground
+    // 阅读页只认自己的阅读主题，不跟 App 全局深浅走 ——
+    // 读小说时想要的是米黄 / 护眼绿，这跟 UI 主题是两回事。
+    val typography = remember(fontSize, serif) { ReaderTypography.ofFontSize(fontSize, serif) }
 
     LaunchedEffect(book.uri) {
         text = null
@@ -120,19 +133,31 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
     val paragraphs = remember(text) {
         text?.replace("\r\n", "\n")?.split('\n').orEmpty()
     }
-    // 章节目录：从正文里认「第一章 / 序章 / Chapter 1」这类标题。
-    // 认不到就返回空列表，「目录」按钮不出现 —— 不硬塞一个空面板。
+    // 章节目录：从正文里认「第一章 / 序章 / Chapter 1」这类标题
     val chapters = remember(paragraphs) { ChapterParser.parse(paragraphs) }
-    var showCatalog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     // 恢复上次进度：段落总数和记录时一致才跳（文件被改过就不乱跳）
-    LaunchedEffect(paragraphs, book.lastIndex, book.lastParagraphTotal) {
-        val target = book.lastIndex
-        if (paragraphs.isNotEmpty() && book.lastParagraphTotal == paragraphs.size && target in 0 until paragraphs.size) {
-            listState.scrollToItem(target)
+    //
+    // 没读过（lastIndex == 0）时**不能停在段落 0** —— 很多书前面是一整块目录，
+    // 段落 0 就是「目录」那一行，看起来像「打开书停在目录页」。
+    // 这种情况直接定位到第一个章节的位置，让用户一打开就是正文。
+    LaunchedEffect(paragraphs, book.lastIndex, book.lastParagraphTotal, chapters) {
+        val total = paragraphs.size
+        if (total == 0) {
+            lastIndex = 0
+            return@LaunchedEffect
         }
-        lastIndex = if (target in 0 until paragraphs.size) target else 0
+        val saved = book.lastIndex
+        val hasProgress = saved > 0 && book.lastParagraphTotal == total && saved in 0 until total
+        val target = when {
+            hasProgress -> saved
+            // 没进度：跳到第一个章节（目录块已经被 ChapterParser 剔掉，这里的就是正文首章）
+            chapters.isNotEmpty() -> chapters.first().index
+            else -> 0
+        }
+        if (target in 0 until total) listState.scrollToItem(target)
+        lastIndex = target
     }
 
     LaunchedEffect(paragraphs) {
@@ -148,26 +173,54 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
         }
     }
 
+    // 「刚读完当前章」判定：当前段落前进到下一章标题之后就算换章了
+    val currentChapter = remember(chapters, lastIndex) {
+        chapters.indexOfLast { it.index <= lastIndex }.coerceAtLeast(0)
+    }
+    val currentChapterTitle = chapters.getOrNull(currentChapter)?.title
+
     ReaderScaffold(
-        title = book.name,
-        night = night,
+        bookName = book.name,
+        chapterTitle = currentChapterTitle,
+        progress = if (paragraphs.isEmpty()) 0f else (lastIndex + 1).toFloat() / paragraphs.size,
+        theme = theme,
         onBack = onBack,
-        bottomBar = {
+        topActions = {
             if (chapters.isNotEmpty()) {
-                TextButton(onClick = { showCatalog = true }) { Text("目录", color = textColor) }
+                IconButton(onClick = { showCatalog = true }) {
+                    Icon(Icons.Default.List, contentDescription = "目录", tint = theme.text2)
+                }
             }
-            TextButton(onClick = { viewModel.setFontSize(fontSize - 1) }) { Text("A-", color = textColor) }
-            TextButton(onClick = { viewModel.setFontSize(fontSize + 1) }) { Text("A+", color = textColor) }
-            TextButton(onClick = { viewModel.setNight(!night) }) {
-                Text(if (night) "日间" else "夜间", color = textColor)
+            IconButton(onClick = { viewModel.setFontSize((fontSize + 2).coerceAtMost(30)) }) {
+                Icon(Icons.Default.TextIncrease, contentDescription = "放大字号", tint = theme.text2)
             }
-            Box(Modifier.weight(1f))
-            Text(
-                text = progressLabel(lastIndex, paragraphs.size),
-                color = textColor,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            IconButton(onClick = { viewModel.setFontSize((fontSize - 2).coerceAtLeast(14)) }) {
+                Icon(Icons.Default.TextDecrease, contentDescription = "缩小字号", tint = theme.text2)
+            }
+        },
+        bottomBar = {
+            // 上一章 / 页码 / 下一章：照「墨阅」排版
+            val prevChapter = chapters.getOrNull(currentChapter - 1)
+            val nextChapter = chapters.getOrNull(currentChapter + 1)
+            TextButton(
+                onClick = { prevChapter?.let { scope.launch { listState.scrollToItem(it.index) } } },
+                enabled = prevChapter != null,
+            ) {
+                Text("上一章", color = if (prevChapter != null) theme.text2 else theme.muted, fontSize = 13.sp)
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Text(
+                    text = progressLabel(lastIndex, paragraphs.size),
+                    color = theme.muted,
+                    fontSize = 12.sp,
+                )
+            }
+            TextButton(
+                onClick = { nextChapter?.let { scope.launch { listState.scrollToItem(it.index) } } },
+                enabled = nextChapter != null,
+            ) {
+                Text("下一章", color = if (nextChapter != null) theme.text2 else theme.muted, fontSize = 13.sp)
+            }
         },
     ) { padding ->
         when {
@@ -175,28 +228,46 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
                 Modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = theme.accent)
             }
             loadError != null -> Text(
                 text = "打不开这本书：$loadError",
-                color = MaterialTheme.colorScheme.error,
+                color = Color(0xFFD95440),
                 modifier = Modifier.align(Alignment.Center).padding(padding).padding(24.dp),
             )
             else -> LazyColumn(
                 state = listState,
-                // 顶栏 / 底栏现在常驻，正文按它们的高度留出空间，别被压住
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    // 正文最大宽度 720dp（对应墨阅 --reader-width-px），平板/横屏不铺太开
+                    .widthIn(max = 720.dp)
+                    .align(Alignment.TopCenter),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 22.dp,
+                    vertical = 18.dp,
+                ),
             ) {
                 items(paragraphs.size) { index ->
                     val paragraph = paragraphs[index]
-                    Text(
-                        text = paragraph.ifBlank { " " },
-                        fontSize = fontSize.sp,
-                        lineHeight = (fontSize * 1.7f).sp,
-                        color = if (paragraph.isBlank()) Color.Transparent else textColor,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    )
+                    if (paragraph.isBlank()) {
+                        // 空段落压成半个段距，别留一整行空白（墨阅 p.is-empty { display:none }）
+                        Spacer(Modifier.height(typography.paragraphGap / 2))
+                    } else {
+                        val isHeading = chapters.any { it.index == index }
+                        Text(
+                            text = if (isHeading) paragraph else "　　" + paragraph,
+                            fontSize = if (isHeading) (fontSize + 2).sp else typography.fontSize,
+                            lineHeight = if (isHeading) (fontSize * 1.5f).sp else typography.lineHeight,
+                            color = theme.text,
+                            fontWeight = if (isHeading) FontWeight.SemiBold else FontWeight.Normal,
+                            fontFamily = if (typography.serif && !isHeading) FontFamily.Serif else FontFamily.Default,
+                            textAlign = if (isHeading) TextAlign.Center else TextAlign.Start,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = if (isHeading) 18.dp else typography.paragraphGap),
+                        )
+                    }
                 }
             }
         }
@@ -205,18 +276,16 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
     if (showCatalog) {
         CatalogDialog(
             chapters = chapters,
-            currentIndex = chapters.indexOfLast { it.index <= lastIndex }.coerceAtLeast(0),
-            textColor = textColor,
+            currentIndex = currentChapter,
+            textColor = theme.text2,
             onSelect = { chapter ->
                 showCatalog = false
-                // 跳到该章节所在段落（协程里滚，避免长列表同步阻塞）
                 scope.launch { listState.scrollToItem(chapter.index) }
             },
             onDismiss = { showCatalog = false },
         )
     }
 }
-
 /**
  * 目录弹窗：章节标题列表，点一条跳到那一段。
  *
@@ -262,6 +331,9 @@ private fun CatalogDialog(
 private fun OnlineReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit) {
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
     val night by viewModel.night.collectAsStateWithLifecycle()
+    // 在线书同样只认阅读主题
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val serif by viewModel.serif.collectAsStateWithLifecycle()
     val source = remember(book.sourceKey) { BookSources.byKey(book.sourceKey) }
 
     var chapters by remember { mutableStateOf<List<OnlineChapter>?>(null) }
@@ -299,27 +371,33 @@ private fun OnlineReader(book: Book, viewModel: BookViewModel, onBack: () -> Uni
     val paragraphs = remember(content) { content?.replace("\r\n", "\n")?.split('\n').orEmpty() }
 
     ReaderScaffold(
-        title = book.name,
-        night = night,
+        bookName = book.name,
+        chapterTitle = chapterTitle,
+        progress = if (chapters.isNullOrEmpty()) 0f else (chapterIndex + 1).toFloat() / chapters!!.size,
+        theme = theme,
         onBack = onBack,
+        topActions = {
+            IconButton(onClick = { showCatalog = true }) {
+                Icon(Icons.Default.List, contentDescription = "目录", tint = theme.text2)
+            }
+        },
         bottomBar = {
             val chapterCount = chapters?.size ?: 0
             TextButton(
                 onClick = { chapterIndex-- },
                 enabled = chapterIndex > 0,
-            ) { Text("上一章", color = textColor) }
-            TextButton(onClick = { showCatalog = true }) { Text("目录", color = textColor) }
+            ) { Text("上一章", color = if (chapterIndex > 0) theme.text2 else theme.muted, fontSize = 13.sp) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (chapterCount > 0) "${chapterIndex + 1} / $chapterCount" else "…",
+                    color = theme.muted,
+                    fontSize = 12.sp,
+                )
+            }
             TextButton(
                 onClick = { chapterIndex++ },
                 enabled = chapterCount > 0 && chapterIndex < chapterCount - 1,
-            ) { Text("下一章", color = textColor) }
-            Box(Modifier.weight(1f))
-            Text(
-                text = if (chapterCount > 0) "第 ${chapterIndex + 1}/$chapterCount 章" else "…",
-                color = textColor,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
+            ) { Text("下一章", color = if (chapterCount > 0 && chapterIndex < chapterCount - 1) theme.text2 else theme.muted, fontSize = 13.sp) }
         },
     ) { padding ->
         when {
@@ -414,72 +492,111 @@ private val READER_BAR_HEIGHT = 48.dp
  * 「工具 / 设置」页签（见 QzktApp 的 showBottomBar），底部这一行就是阅读时唯一的
  * 操作入口（上一章 / 目录 / 下一章），藏起来用户根本找不到 —— 所以改成常驻。
  */
+/**
+ * 阅读页骨架：主题底色 + 顶栏（书名 · 章节 + 进度线）+ 正文 + 底栏（上一章 / 页码 / 下一章）。
+ *
+ * 结构照「墨阅」：顶栏中间是「书名 · 章节名」，底部一条 2px 进度线；
+ * 底栏左右是上一章 / 下一章，中间是页码百分比。
+ * 排版（字号 / 行高 / 段距 / 衬线）由 [ReaderTypography] 决定，底色由 [ReaderTheme] 决定。
+ */
 @Composable
 private fun ReaderScaffold(
-    title: String,
-    night: Boolean,
+    bookName: String,
+    chapterTitle: String?,
+    progress: Float,
+    theme: ReaderTheme,
     onBack: () -> Unit,
+    topActions: @Composable RowScope.() -> Unit,
     bottomBar: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
     content: @Composable androidx.compose.foundation.layout.BoxScope.(padding: androidx.compose.foundation.layout.PaddingValues) -> Unit,
 ) {
-    val bgColor = if (night) READER_NIGHT_BG else MaterialTheme.colorScheme.background
-    // 夜间：顶栏 / 底栏与正文同色，靠一条细分割线区分，避免「两条不同色的灰」那种接缝。
-    val barColor = if (night) READER_NIGHT_BG else MaterialTheme.colorScheme.surfaceVariant
-    val textColor = if (night) READER_NIGHT_TEXT else MaterialTheme.colorScheme.onBackground
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val safeProgress = progress.coerceIn(0f, 1f)
 
-    Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
+    Box(modifier = Modifier.fillMaxSize().background(theme.bg)) {
         content(
             androidx.compose.foundation.layout.PaddingValues(
-                top = statusBarHeight + READER_BAR_HEIGHT + 6.dp,
-                bottom = READER_BAR_HEIGHT + 6.dp,
+                top = statusBarHeight + READER_BAR_HEIGHT + 10.dp,
+                bottom = READER_BAR_HEIGHT + 10.dp,
             ),
         )
 
+        // ── 顶栏 ──
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .align(Alignment.TopCenter),
-            color = barColor,
-            // 夜间不要投影：投影会在正文上压出一条更暗的边，正是那条「分界处」
-            shadowElevation = if (night) 0.dp else 8.dp,
+            // 顶栏和正文同色（墨阅也是），靠留白和进度线分隔，不用投影压出暗边
+            color = theme.bg,
+            shadowElevation = 0.dp,
         ) {
             Column {
                 Row(
+                    modifier = Modifier.height(READER_BAR_HEIGHT),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = textColor)
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回书架",
+                            tint = theme.text2,
+                        )
                     }
-                    Text(
-                        text = title,
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 16.dp),
-                    )
+                    // 中间：书名 · 章节名
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = bookName,
+                            color = theme.text2,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                        if (!chapterTitle.isNullOrBlank()) {
+                            Text(
+                                text = chapterTitle,
+                                color = theme.text,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    topActions()
                 }
-                // 夜间顶栏与正文同色，用一条发丝线代替投影来分隔
-                if (night) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.06f), thickness = 1.dp)
+                // 2px 进度线（墨阅 .progress-line）
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(theme.lineSoft),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(safeProgress)
+                            .background(theme.accent),
+                    )
                 }
             }
         }
 
+        // ── 底栏 ──
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter),
-            color = barColor,
-            shadowElevation = if (night) 0.dp else 8.dp,
+            color = theme.bg,
+            shadowElevation = 0.dp,
         ) {
             Column {
-                if (night) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.06f), thickness = 1.dp)
-                }
+                HorizontalDivider(color = theme.lineSoft, thickness = 1.dp)
                 Row(
-                    modifier = Modifier.navigationBarsPadding(),
+                    modifier = Modifier.navigationBarsPadding().height(READER_BAR_HEIGHT),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     bottomBar()
@@ -488,7 +605,6 @@ private fun ReaderScaffold(
         }
     }
 }
-
 private fun progressLabel(lastIndex: Int, total: Int): String =
     if (total <= 0) "0%" else ((lastIndex + 1) * 100 / total).coerceAtMost(100).toString() + "%"
 

@@ -82,14 +82,16 @@ class ChapterParserTest {
     @Test
     fun `开头的目录块被整段剔除`() {
         // 模拟截图那种：一串「第N章 xxx 页码」连着排，之后才是正文
+        // 注意页码前带空格：真实 docx 里目录是「标题<制表符>页码」，
+        // 归一化才能把页码剥掉、和正文同名标题对上。
         val toc = listOf(
             "目录",
-            "第一章 远古9",
-            "第二章 惊艳25",
-            "第三章 小恶魔公主41",
-            "第四章 后羿屠龙57",
-            "第五章 暗战74",
-            "第六章 血战惊魂92",
+            "第一章 远古 9",
+            "第二章 惊艳 25",
+            "第三章 小恶魔公主 41",
+            "第四章 后羿屠龙 57",
+            "第五章 暗战 74",
+            "第六章 血战惊魂 92",
         )
         val body = listOf(
             "第一章 远古",
@@ -121,10 +123,32 @@ class ChapterParserTest {
     }
 
     @Test
-    fun `目录行带页码的判定`() {
-        assertTrue(ChapterParser.looksLikeTocEntry("第一章 远古9"))
-        assertTrue(ChapterParser.looksLikeTocEntry("第二章 惊艳25"))
-        assertFalse(ChapterParser.looksLikeTocEntry("第一章 远古"))
+    fun `目录块靠「同名标题重复出现」识别，而不是靠页码`() {
+        // 目录行带页码，正文里同名标题（不带页码）在后面出现 → 前面那段是目录
+        val toc = listOf("第一章 远古 9", "第二章 惊艳 25", "第三章 暗战 41", "第四章 屠龙 57")
+        val body = listOf(
+            "第一章 远古", "正文 1", "正文 2", "正文 3", "正文 4", "正文 5",
+            "第二章 惊艳", "正文 6", "正文 7", "正文 8", "正文 9", "正文 10",
+        )
+        val chapters = ChapterParser.parse(toc + body)
+        assertEquals(listOf("第一章 远古", "第二章 惊艳"), chapters.map { it.title })
+        assertEquals(toc.size, chapters[0].index)
+    }
+
+    @Test
+    fun `章节名以数字结尾不会被误判成目录`() {
+        // 回归：曾用「整行以数字结尾」判目录，结果「第1章 标题1」这种正文标题
+        // 也被当成目录行，整本书停在目录页。
+        val paragraphs = mutableListOf<String>()
+        for (i in 1..5) {
+            paragraphs += "第${i}章 标题${i}"
+            repeat(8) { paragraphs += "正文段落。" }
+        }
+        val chapters = ChapterParser.parse(paragraphs)
+        // 5 章全保留，一条都不该被当目录丢掉
+        assertEquals(5, chapters.size)
+        assertEquals("第1章 标题1", chapters.first().title)
+        assertEquals(0, chapters.first().index)
     }
 
     /* ---------------- ICU 兼容性防线 ---------------- */
@@ -167,4 +191,6 @@ class ChapterParserTest {
             Regex(pattern)
         }
     }
+
+
 }

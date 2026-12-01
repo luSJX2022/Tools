@@ -5,6 +5,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,6 +23,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -102,6 +112,7 @@ fun BookshelfScreen(
     val categoryState by viewModel.category.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf("shelf") }   // shelf：书架，store：书城
     var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(ShelfFilter.ALL) }
     var pendingDelete by remember { mutableStateOf<Book?>(null) }
     // 图书设置（书源 / 阅读偏好 / 书架数据）：原来在设置页，挪到本页右上角
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -219,6 +230,19 @@ fun BookshelfScreen(
                     books = books,
                     onOpenBook = { onOpenBook(it.id) },
                     onDelete = { pendingDelete = it },
+                    query = query,
+                    onQueryChange = { query = it },
+                    filter = filter,
+                    onFilterChange = { filter = it },
+                    onImport = {
+                        importLauncher.launch(
+                            arrayOf(
+                                "text/*",
+                                "application/octet-stream",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            ),
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -255,6 +279,8 @@ fun BookshelfScreen(
 private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) {
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
     val night by viewModel.night.collectAsStateWithLifecycle()
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val serif by viewModel.serif.collectAsStateWithLifecycle()
     val selectedSourceKey by viewModel.sourceKey.collectAsStateWithLifecycle()
     val books by viewModel.books.collectAsStateWithLifecycle()
     val customSources by viewModel.customSources.collectAsStateWithLifecycle()
@@ -265,7 +291,13 @@ private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) 
         onDismissRequest = onDismiss,
         title = { Text("图书设置") },
         text = {
-            Column {
+            // 内容比屏幕高，必须给滚动容器 —— 否则下面的「阅读主题」整块被裁掉
+            // （AlertDialog 的 text 插槽不自动滚动）。
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 // 在线书源：单选切换（某个源连不上就换一个）
                 Text("在线书源", fontSize = 13.sp)
                 Spacer(Modifier.height(4.dp))
@@ -302,7 +334,72 @@ private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) 
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                 )
 
-                // 阅读偏好
+                // 阅读主题：五套配色（纸白 / 米黄 / 护眼 / 夜间 / 素灰）
+                Text("阅读主题", fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ReaderTheme.entries.forEach { option ->
+                        val selected = theme == option
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { viewModel.setTheme(option) }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            // 色块预览：用主题自己的底色和主色，一眼看出长什么样
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(option.bg)
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) option.accent else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(8.dp),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "文",
+                                    color = option.text,
+                                    fontSize = 15.sp,
+                                    fontFamily = FontFamily.Serif,
+                                )
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                option.label,
+                                fontSize = 10.sp,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("衬线字体", fontSize = 13.sp)
+                        Text(
+                            "正文字体用宋体（更像纸书）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = serif, onCheckedChange = { viewModel.setSerif(it) })
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
+
                 Text("阅读偏好", fontSize = 13.sp)
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -509,58 +606,165 @@ private fun CustomBookSourceDialog(
     )
 }
 
+/** 书架的筛选：全部 / 在读 / 未读 / 读完（对应「墨阅」的分段筛选）。 */
+private enum class ShelfFilter(val label: String) {
+    ALL("全部"),
+    READING("在读"),
+    UNREAD("未读"),
+    DONE("读完"),
+}
+
+/**
+ * 书架：网格书卡 + 搜索 + 分段筛选。
+ *
+ * 结构照「墨阅」重做：每张卡是「封面 / 书名 / 进度条 / 状态」四层，
+ * 进度条只在读过时出现 —— 没读过就显示「未读」，不摆一条空条骗人。
+ */
 @Composable
 private fun ShelfTab(
     books: List<Book>,
     onOpenBook: (Book) -> Unit,
     onDelete: (Book) -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filter: ShelfFilter,
+    onFilterChange: (ShelfFilter) -> Unit,
+    onImport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 先按筛选和搜索过滤，再渲染 —— 统计数字也用过滤后的数量
+    val visible = remember(books, query, filter) {
+        val q = query.trim().lowercase()
+        books.filter { book ->
+            val matchesQuery = q.isEmpty() ||
+                book.name.lowercase().contains(q) ||
+                book.author.lowercase().contains(q)
+            if (!matchesQuery) return@filter false
+            when (filter) {
+                ShelfFilter.ALL -> true
+                ShelfFilter.READING -> book.lastIndex > 0 && !isFinished(book)
+                ShelfFilter.UNREAD -> book.lastIndex == 0
+                ShelfFilter.DONE -> isFinished(book)
+            }
+        }
+    }
+
     if (books.isEmpty()) {
-        Box(
-            modifier = modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center,
+        EmptyShelf(onImport = onImport, modifier = modifier)
+        return
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // 搜索框
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("搜索书名或作者", style = MaterialTheme.typography.bodySmall) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = "清空")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+        )
+        Spacer(Modifier.height(10.dp))
+
+        // 分段筛选：全部 / 在读 / 未读 / 读完
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(24.dp),
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.MenuBook,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(44.dp),
+            ShelfFilter.entries.forEach { option ->
+                FilterChip(
+                    selected = filter == option,
+                    onClick = { onFilterChange(option) },
+                    label = { Text(option.label, fontSize = 12.sp) },
                 )
-                Text("书架还是空的", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        if (visible.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "点右下角导入 TXT / DOCX，或去书城发现一本好书",
+                    text = if (query.isNotBlank()) "没有匹配的书" else "这个分类下还没有书",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 148.dp),
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 92.dp),
+            ) {
+                items(visible, key = { it.id }) { book ->
+                    BookCard(
+                        book = book,
+                        onClick = { onOpenBook(book) },
+                        onDelete = { onDelete(book) },
+                    )
+                }
+            }
         }
-        return
     }
-    LazyColumn(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 92.dp),
+}
+
+/** 读完了没有：进度到最后 2% 以内算读完（不同书的段落总数差很大，不能用绝对值）。 */
+private fun isFinished(book: Book): Boolean {
+    if (book.lastParagraphTotal <= 0) return false
+    return book.lastIndex.toFloat() / book.lastParagraphTotal >= 0.98f
+}
+
+/** 空书架：照着「墨阅」的 dropzone 做 —— 图标 + 说明 + 一个明确的导入按钮。 */
+@Composable
+private fun EmptyShelf(onImport: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        item {
-            Text(
-                "继续阅读",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(20.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.MenuBook,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(34.dp),
             )
         }
-        items(books, key = { it.id }) { book ->
-            BookRow(
-                book = book,
-                onClick = { onOpenBook(book) },
-                onDelete = { onDelete(book) },
-            )
+        Spacer(Modifier.height(16.dp))
+        Text("书架还是空的", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "导入 TXT 或 DOCX 即可开读。书籍、进度全部保存在本机，不上传任何服务器。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onImport) {
+            Icon(Icons.Default.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("导入书籍")
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "也可以去「书城」在线找书",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -781,28 +985,38 @@ private fun OnlineBookRow(onlineBook: com.qzkt.timetable.data.book.OnlineBook, o
     }
 }
 
+/**
+ * 书架卡片：竖版封面 + 书名 + 状态 + 进度条。
+ *
+ * 封面用书名首字做「铅字封面」（渐变底 + 大字），比纯图标更像本书；
+ * 有真实封面（在线书）才用图片，加载失败回退到铅字，并记「图书」日志。
+ */
 @Composable
-private fun BookRow(book: Book, onClick: () -> Unit, onDelete: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+private fun BookCard(book: Book, onClick: () -> Unit, onDelete: () -> Unit) {
+    val progress = bookProgress(book)
+    val finished = isFinished(book)
+    val statusText = when {
+        finished -> "读完"
+        book.lastIndex > 0 -> "在读 " + ((progress ?: 0f) * 100).toInt() + "%"
+        else -> "未读"
+    }
+
+    Column {
+        Card(
+            onClick = onClick,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 58.dp, height = 76.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .fillMaxWidth()
+                    .aspectRatio(0.72f)
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
+                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.68f),
                             ),
                         ),
                     ),
@@ -823,55 +1037,69 @@ private fun BookRow(book: Book, onClick: () -> Unit, onDelete: () -> Unit) {
                         },
                     )
                 } else {
+                    // 铅字封面：书名首字放大居中，像书脊上的题名
+                    Text(
+                        text = book.name.take(1).ifBlank { "书" },
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+
+                // 右上角移出按钮：压在封面上，半透明底保证任何封面下都看得见
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(26.dp)
+                        .background(Color.Black.copy(alpha = 0.32f), CircleShape)
+                        .clickable(onClick = onDelete),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
-                        Icons.AutoMirrored.Filled.MenuBook,
-                        contentDescription = null,
+                        Icons.Default.Close,
+                        contentDescription = "移出书架",
                         tint = Color.White,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(15.dp),
                     )
                 }
             }
-            Spacer(Modifier.width(14.dp))
-            Column(
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = book.name,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(3.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (finished) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = book.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = when (book.kind) {
-                        "online" -> book.author.ifBlank { "在线书籍" }
-                        else -> if (book.name.endsWith(".docx", ignoreCase = true)) "本地 DOCX" else "本地 TXT"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    text = progressText(book),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val progress = bookProgress(book)
-                if (progress != null) {
-                    Spacer(Modifier.height(5.dp))
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth(),
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    )
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Close, contentDescription = "移出书架")
-            }
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (book.kind == "online") book.author.ifBlank { "在线" }
+                else if (book.name.endsWith(".docx", ignoreCase = true)) "DOCX" else "TXT",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        // 进度条只在真的读过时出现，没读过不摆空条
+        if (progress != null && progress > 0f) {
+            Spacer(Modifier.height(5.dp))
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
         }
     }
 }

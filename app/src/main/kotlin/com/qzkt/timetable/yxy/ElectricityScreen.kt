@@ -220,7 +220,7 @@ internal fun ElectricityScreen(
                         meters = emptyList(); selectedMeter = null
                         snapshots = emptyList(); rechargeRecords = emptyList(); usageRecords = emptyList()
                         status = if (result.isEmpty()) {
-                            "没有读到已绑定房间。确认电费系统选对了；若确实没绑定，用下面的「去绑定宿舍」"
+                            emptyRoomHint(campus)
                         } else {
                             "找到 " + result.size + " 个已绑定房间"
                         }
@@ -410,6 +410,21 @@ internal fun ElectricityScreen(
     payUrl?.let { url ->
         PaymentWebView(url = url, onDismiss = { payUrl = null })
     }
+}
+
+/**
+ * 「没读到房间」时的提示。
+ *
+ * 实测（MuMu 模拟器 + 真实账号）：授权是通的、接口返回 HTTP 200，
+ * 但 body 只有 51 字节（空 rows）—— 说明账号在这套缴费系统里确实没有绑定房间。
+ * 两个系统都读不到时，直接把下一步说清楚，别让用户反复点。
+ */
+private fun emptyRoomHint(campus: String): String = if (campus == "zhpf") {
+    "两个电费系统都没有读到房间。这不是网络或授权问题（接口正常返回），" +
+        "是账号尚未绑定：请到易校园官方 App 里绑定宿舍房间，再回来重新读取。"
+} else {
+    "没有读到已绑定房间。可以切到 ZHPF 再试一次；如果两个都读不到，" +
+        "说明账号还没绑定房间 —— 去易校园官方 App 绑定后回来重新读取。"
 }
 
 /**
