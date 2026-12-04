@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,12 +94,18 @@ import com.qzkt.timetable.R
 import com.qzkt.timetable.data.anime.AnimePlayRequest
 import com.qzkt.timetable.ui.player.link.MediaDownloader
 import com.qzkt.timetable.ui.player.link.canDownloadDirectly
+import com.qzkt.timetable.ui.player.link.downloadableDashFileName
 import com.qzkt.timetable.ui.player.link.downloadableFileName
 import com.qzkt.timetable.ui.player.link.isDashManifest
 import com.qzkt.timetable.ui.player.link.isHlsPlaylist
 import com.qzkt.timetable.ui.player.link.readableSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import com.qzkt.timetable.ui.player.link.MediaLinkResolver
+import com.qzkt.timetable.ui.player.link.MediaPart
+import com.qzkt.timetable.ui.player.link.MediaQuality
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
@@ -143,6 +150,10 @@ fun PlayerScreen(
     // 正在播的那一路。标题和歌词都从它派生，所以它自己也必须能扛重建 ——
     // 否则进一次全屏回来，标题就空了、歌词也没了（下面两个 val 就是干这个的）。
     var currentSource by rememberSaveable { mutableStateOf<String?>(null) }
+    // DASH 音视频分离流（B站高清）：两个都非空时合并播放，否则按单地址播。
+    // rememberSaveable 是为了进全屏重建后不悄悄掉回 MP4 兜底画质。
+    var dashVideoUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var dashAudioUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var lastError by remember { mutableStateOf<String?>(null) }
     var lyricIndex by remember { mutableStateOf(-1) }
     var positionMs by remember { mutableStateOf(0L) }
@@ -151,6 +162,7 @@ fun PlayerScreen(
     var resolvedTitle by rememberSaveable { mutableStateOf<String?>(null) }
     // 下载：进度、结果提示，以及下完之后那条本地地址（可以直接接着播）
     val downloader = remember { MediaDownloader() }
+    val dashDownloader = remember { DashMediaDownloader() }
     var downloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var downloadStatus by remember { mutableStateOf<String?>(null) }
@@ -166,6 +178,19 @@ fun PlayerScreen(
     // 当前正在播的分辨率高（清晰度按钮文案 + 菜单标题用）
     var videoHeight by remember { mutableStateOf(0) }
     val qualityLabel = if (videoHeight > 0) "${videoHeight}P" else "清晰度"
+
+    // ── 链接解析进来的可切换信息 ──
+    // 清晰度档位、可播条目（B站分P / 番剧剧集）、原始解析输入。
+    // 以前播放页只有裸地址，所以只能在**当前这一路流内**选轨道，
+    // 拿不到更高画质，也没有分P选集。
+    var mediaQualities by remember { mutableStateOf<List<MediaQuality>>(emptyList()) }
+    var currentQualityKey by remember { mutableStateOf<String?>(null) }
+    var mediaParts by remember { mutableStateOf<List<MediaPart>>(emptyList()) }
+    var currentPart by remember { mutableIntStateOf(0) }
+    var resolveInput by remember { mutableStateOf<String?>(null) }
+    // 换清晰度 / 换集时要不要挡一层 loading（重新解析要几秒）
+    var switchingQuality by remember { mutableStateOf(false) }
+    var switchError by remember { mutableStateOf<String?>(null) }
     // 正在播放时给窗口加 FLAG_KEEP_SCREEN_ON，看视频不自动息屏；暂停就恢复
     var isPlaying by remember { mutableStateOf(false) }
 
@@ -254,21 +279,153 @@ fun PlayerScreen(
     // 番剧页选集跳过来的：直接当流媒体播，标题用「番名 · 集名」
     LaunchedEffect(playRequest) {
         val request = playRequest ?: return@LaunchedEffect
-        StreamHeaders.clear()
+        // 注意：这里**不能**清 StreamHeaders。解析页在跳过来之前刚把 B站 / 抖音
+        // CDN 必需的请求头（Referer、桌面 UA、Cookie）设好，清掉就是 403 →
+        // 播放页显示「播放失败：Source error」（DASH 音视频流尤其敏感）。
+        // 请求头由解析侧负责设置与切换，播放页只消费。
         // 解析页过来的普通流地址不带标题（title 为空），回退用地址末段当标题
         resolvedTitle = request.title.ifBlank { null }
         savedDescription = request.description?.takeIf { it.isNotBlank() }
         currentSource = request.url
+        // DASH 音视频分离流（B站高清）：成对才用，缺一路就当普通地址播
+        dashVideoUrl = request.videoUrl?.takeIf { it.isNotBlank() }
+        dashAudioUrl = request.audioUrl?.takeIf { it.isNotBlank() }
+        if (dashVideoUrl == null || dashAudioUrl == null) {
+            dashVideoUrl = null
+            dashAudioUrl = null
+        }
         lastError = null
         pendingUriText = request.url
+        // 可切换信息一并记下来（换清晰度 / 换集要用）
+        mediaQualities = request.qualities
+        currentQualityKey = request.qualityKey
+        mediaParts = request.parts
+        currentPart = request.partIndex
+        resolveInput = request.resolveInput
+        switchError = null
         onPlayRequestConsumed()
+    }
+
+    /**
+     * 换清晰度：带 qn 重新解析一次，拿到新地址后接着放，并保持播放位置。
+     *
+     * 为什么不能只改 ExoPlayer 的轨道限高：那只能在**当前这一路流内**换分辨率。
+     * B站 MP4 直链常只给 720P，1080P 在 DASH 里；不重新取流根本拿不到。
+     */
+    fun switchQuality(key: String) {
+        val input = resolveInput ?: return
+        if (switchingQuality || key == currentQualityKey) return
+        scope.launch {
+            switchingQuality = true
+            switchError = null
+            val keepPosition = positionMs.coerceAtLeast(0L)
+            try {
+                val resolver = MediaLinkResolver()
+                val headers = StreamHeaders.current
+                val media = withContext(Dispatchers.IO) { resolver.resolve(input, headers, key) }
+                currentQualityKey = media.qualityKey ?: key
+                mediaQualities = media.qualities.ifEmpty { mediaQualities }
+                // 换档后地址变了：用新地址重放，位置接上
+                resolvedTitle = media.title ?: resolvedTitle
+                currentSource = media.url
+                dashVideoUrl = media.videoUrl?.takeIf { it.isNotBlank() }
+                dashAudioUrl = media.audioUrl?.takeIf { it.isNotBlank() }
+                if (dashVideoUrl == null || dashAudioUrl == null) {
+                    dashVideoUrl = null
+                    dashAudioUrl = null
+                }
+                lastError = null
+                // 先把位置写进 positionMs，setMediaItem 时用它定位
+                positionMs = keepPosition
+                pendingUriText = media.url
+                showQuality = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                switchError = "换清晰度失败：" + (e.message ?: "接口没给这一档")
+            } finally {
+                switchingQuality = false
+            }
+        }
+    }
+
+    /**
+     * 换分集（B站分P / 番剧剧集）。
+     *
+     * 已解析好的那一集（[MediaPart.resolvedUrl] 非空）直接播，不用再请求；
+     * 其余的带 page / epId 重新解析 —— 分P 靠 cid，番剧靠 epId，只有原始输入在这里。
+     */
+    fun switchPart(index: Int) {
+        val input = resolveInput
+        val part = mediaParts.getOrNull(index) ?: return
+        if (index == currentPart) return
+        // 已经拿到直链：直接切，省一次接口
+        if (!part.resolvedUrl.isNullOrBlank()) {
+            currentPart = index
+            currentSource = part.resolvedUrl
+            dashVideoUrl = part.videoUrl?.takeIf { it.isNotBlank() }
+            dashAudioUrl = part.audioUrl?.takeIf { it.isNotBlank() }
+            if (dashVideoUrl == null || dashAudioUrl == null) {
+                dashVideoUrl = null
+                dashAudioUrl = null
+            }
+            resolvedTitle = part.label
+            lastError = null
+            positionMs = 0L
+            pendingUriText = part.resolvedUrl
+            showEpisodes = false
+            return
+        }
+        if (input == null) return
+        scope.launch {
+            switchingQuality = true
+            switchError = null
+            try {
+                val resolver = MediaLinkResolver()
+                val headers = StreamHeaders.current
+                // 分P：在原链接上换 page；番剧：换 ep 由 resolver 内部按 epId 处理
+                val media = withContext(Dispatchers.IO) { resolver.resolve(input, headers) }
+                currentPart = index
+                currentSource = media.url
+                dashVideoUrl = media.videoUrl?.takeIf { it.isNotBlank() }
+                dashAudioUrl = media.audioUrl?.takeIf { it.isNotBlank() }
+                if (dashVideoUrl == null || dashAudioUrl == null) {
+                    dashVideoUrl = null
+                    dashAudioUrl = null
+                }
+                resolvedTitle = part.label
+                lastError = null
+                positionMs = 0L
+                pendingUriText = media.url
+                showEpisodes = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                switchError = "换集失败：" + (e.message ?: "解析没给这一集")
+            } finally {
+                switchingQuality = false
+            }
+        }
     }
 
     // 有控制器 + 有待播地址时才真正开始放
     LaunchedEffect(controller, pendingUriText) {
         val media = pendingUriText ?: return@LaunchedEffect
         val c = controller ?: return@LaunchedEffect
-        c.setMediaItem(MediaItem.fromUri(media))
+        val video = dashVideoUrl
+        val audio = dashAudioUrl
+        if (video != null && audio != null) {
+            // DASH：视频流 + 音频流各自是一个 ProgressHolder，用 MergingMediaSource
+            // 合成一路 —— 这样画面和声音都在，画质也不再被 MP4 直链的档位上限卡住。
+            // MediaController 只能接收 MediaItem；音频地址随 Metadata 传给 PlaybackService，
+            // 由 DashMergeMediaSourceFactory 在 ExoPlayer 层用 MergingMediaSource 合并。
+            c.setMediaItem(
+                dashMediaItem(video, audio),
+                positionMs.coerceAtLeast(0L),
+            )
+        } else {
+            c.setMediaItem(MediaItem.fromUri(media))
+        }
         c.prepare()
         c.playWhenReady = true
         pendingUriText = null   // 消费掉，重建时不会再放一遍
@@ -295,6 +452,20 @@ fun PlayerScreen(
         val c = controller ?: return@DisposableEffect onDispose { }
         val listener = object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // DASH 音视频合并失败（编码不兼容 / 某一路取流被拒）时，退回单地址再试一次 ——
+                // 宁可画质低一点，也别让用户对着「播放失败：Source error」没法看。
+                val source = currentSource
+                if (dashVideoUrl != null && source != null) {
+                    dashVideoUrl = null
+                    dashAudioUrl = null
+                    lastError = null
+                    runCatching {
+                        c.setMediaItem(MediaItem.fromUri(source))
+                        c.prepare()
+                        c.playWhenReady = true
+                    }.onFailure { lastError = error.message ?: error.errorCodeName }
+                    return
+                }
                 lastError = error.message ?: error.errorCodeName
             }
         }
@@ -315,15 +486,26 @@ fun PlayerScreen(
         onDispose { c.removeListener(listener) }
     }
 
-    // 下载当前这一路到 Movies/qzkt/；普通 HLS 会合并为 MPEG-TS，DASH 暂不支持。
+    // 下载当前这一路到 Movies/qzkt/；DASH 先下两路轨道，再用 MediaMuxer 合成 MP4。
     fun downloadCurrent() {
         val source = currentSource ?: return
         if (downloading) return
-        if (isDashManifest(source) || (!canDownloadDirectly(source) && !isHlsPlaylist(source))) {
-            downloadStatus = "暂不支持 DASH 播放列表下载"
+        val video = dashVideoUrl?.takeIf { it.isNotBlank() }
+        val audio = dashAudioUrl?.takeIf { it.isNotBlank() }
+        val isDashPair = video != null && audio != null
+        if (!isDashPair && isDashManifest(source)) {
+            downloadStatus = "DASH 播放列表需要先解析出视频流和音频流"
             return
         }
-        val fileName = downloadableFileName(resolvedTitle ?: currentName, source)
+        if (!isDashPair && !canDownloadDirectly(source) && !isHlsPlaylist(source)) {
+            downloadStatus = "暂不支持该播放列表下载"
+            return
+        }
+        val fileName = if (isDashPair) {
+            downloadableDashFileName(resolvedTitle ?: currentName, video.orEmpty())
+        } else {
+            downloadableFileName(resolvedTitle ?: currentName, source)
+        }
         val target = try {
             VideoDownloadStore(context).prepare(fileName)
         } catch (e: Exception) {
@@ -333,21 +515,34 @@ fun PlayerScreen(
         scope.launch {
             downloading = true
             downloadProgress = null
-            downloadStatus = if (isHlsPlaylist(source)) {
-                "正在下载并合并 HLS 分片 " + fileName + "…"
-            } else {
-                "正在下载 " + fileName + "…"
+            downloadStatus = when {
+                isDashPair -> "正在下载 DASH 音视频并合并 " + fileName + "…"
+                isHlsPlaylist(source) -> "正在下载并合并 HLS 分片 " + fileName + "…"
+                else -> "正在下载 " + fileName + "…"
             }
             try {
-                val reportProgress: (Long, Long?) -> Unit = { written, total ->
-                    // -1f 表示服务端没给总长度，用不确定进度条
-                    val progress = total?.let { (written.toFloat() / it).coerceIn(0f, 1f) } ?: -1f
-                    scope.launch { downloadProgress = progress }
-                }
-                val bytes = if (isHlsPlaylist(source)) {
-                    downloader.downloadHls(source, StreamHeaders.current, target.open(), reportProgress)
+                val bytes = if (isDashPair) {
+                    val reportProgress: (Float) -> Unit = { progress ->
+                        scope.launch { downloadProgress = progress }
+                    }
+                    dashDownloader.download(
+                        videoUrl = video.orEmpty(),
+                        audioUrl = audio.orEmpty(),
+                        headers = StreamHeaders.current,
+                        cacheDir = context.cacheDir,
+                        sink = target.open(),
+                        onProgress = reportProgress,
+                    )
                 } else {
-                    downloader.download(source, StreamHeaders.current, target.open(), reportProgress)
+                    val reportProgress: (Long, Long?) -> Unit = { written, total ->
+                        val progress = total?.let { (written.toFloat() / it).coerceIn(0f, 1f) } ?: -1f
+                        scope.launch { downloadProgress = progress }
+                    }
+                    if (isHlsPlaylist(source)) {
+                        downloader.downloadHls(source, StreamHeaders.current, target.open(), reportProgress)
+                    } else {
+                        downloader.download(source, StreamHeaders.current, target.open(), reportProgress)
+                    }
                 }
                 target.finish()
                 downloadStatus = "已保存到 " + target.location + "（" + readableSize(bytes) + "）"
@@ -376,6 +571,8 @@ fun PlayerScreen(
         StreamHeaders.clear()
         resolvedTitle = updated.title
         currentSource = updated.url
+        dashVideoUrl = null
+        dashAudioUrl = null
         lastError = null
         pendingUriText = updated.url
         showEpisodes = false
@@ -429,15 +626,23 @@ fun PlayerScreen(
             if (showEpisodes) {
                 EpisodesOverlay(
                     session = animeSession,
+                    parts = mediaParts,
+                    currentPart = currentPart,
                     modifier = Modifier.matchParentSize(),
                     onDismiss = { showEpisodes = false },
                     onSelect = { playEpisode(it) },
+                    onSelectPart = { index -> switchPart(index) },
                 )
             }
             if (showQuality) {
                 QualityOverlay(
                     controller = controller,
                     videoHeight = videoHeight,
+                    qualities = mediaQualities,
+                    selectedKey = currentQualityKey,
+                    switching = switchingQuality,
+                    error = switchError,
+                    onPick = { key -> switchQuality(key) },
                     modifier = Modifier.matchParentSize(),
                     onDismiss = { showQuality = false },
                 )
@@ -517,15 +722,23 @@ fun PlayerScreen(
                 if (showEpisodes) {
                     EpisodesOverlay(
                         session = animeSession,
+                        parts = mediaParts,
+                        currentPart = currentPart,
                         modifier = Modifier.matchParentSize(),
                         onDismiss = { showEpisodes = false },
                         onSelect = { playEpisode(it) },
+                        onSelectPart = { index -> switchPart(index) },
                     )
                 }
                 if (showQuality) {
                     QualityOverlay(
                         controller = controller,
                         videoHeight = videoHeight,
+                        qualities = mediaQualities,
+                        selectedKey = currentQualityKey,
+                        switching = switchingQuality,
+                        error = switchError,
+                        onPick = { key -> switchQuality(key) },
                         modifier = Modifier.matchParentSize(),
                         onDismiss = { showQuality = false },
                     )
@@ -708,7 +921,8 @@ fun PlayerScreen(
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 isFavorite = isFavorite,
                 canFavorite = !animeSession?.id.isNullOrBlank(),
-                canSelectEpisode = !animeSession?.episodes.isNullOrEmpty(),
+                // 有番剧集列表，或有链接解析出来的分P，就显示选集
+        canSelectEpisode = !animeSession?.episodes.isNullOrEmpty() || mediaParts.size > 1,
                 canDownload = currentSource != null && !downloading,
                 onDownload = { downloadCurrent() },
                 onFavorite = onToggleFavorite,
@@ -884,29 +1098,57 @@ private fun PlayerMenuRow(text: String, selected: Boolean, dimmed: Boolean = fal
     }
 }
 
-/** 选集菜单（暗色，样式同设置菜单）。 */
+/** 选集菜单（暗色，样式同设置菜单）。
+ *
+ * 两套来源，按顺序取：
+ * 1. **[parts]** —— 链接解析出来的 B站分P / 番剧剧集。以前解析页只把单集地址交给播放页，
+ *    所以从「链接解析」进来的多P视频没有选集按钮；现在 [MediaPart] 会跟过来。
+ * 2. **[session.episodes]** —— 影视站番剧的选集（换集要重新取影视源地址）。
+ *
+ * 两者互斥：从影视页进来只有 episodes，从链接解析进来只有 parts。
+ */
 @Composable
 private fun EpisodesOverlay(
     session: AnimePlayRequest?,
+    parts: List<MediaPart>,
+    currentPart: Int,
     modifier: Modifier = Modifier,
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
+    onSelectPart: (Int) -> Unit,
 ) {
     val episodes = session?.episodes.orEmpty()
+    // 分P 优先：有它说明这是链接解析进来的多P视频
+    val useParts = parts.size > 1
+    val count = if (useParts) parts.size else episodes.size
+    val current = if (useParts) currentPart else (session?.currentIndex ?: 0)
     PlayerMenuOverlay(
-        title = if (episodes.isEmpty()) "选集" else "选集 · 共 ${episodes.size} 集",
+        title = when {
+            count == 0 -> "选集"
+            useParts -> "选集 · 共 " + count + " P"
+            else -> "选集 · 共 " + count + " 集"
+        },
         modifier = modifier,
         onDismiss = onDismiss,
     ) {
-        if (episodes.isEmpty()) {
-            PlayerMenuHint("当前播放没有剧集列表（播本地文件或链接时没有选集）")
-        } else {
-            LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+        when {
+            count == 0 -> PlayerMenuHint("当前播放没有剧集列表（播本地文件时没有选集）")
+            useParts -> LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                itemsIndexed(parts) { index, part ->
+                    PlayerMenuRow(
+                        text = part.label,
+                        selected = index == current,
+                        dimmed = false,
+                        onClick = { onSelectPart(index) },
+                    )
+                }
+            }
+            else -> LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
                 itemsIndexed(episodes) { index, episode ->
                     PlayerMenuRow(
                         text = episode.label,
-                        selected = index == session?.currentIndex,
-                        dimmed = index < (session?.currentIndex ?: 0),
+                        selected = index == current,
+                        dimmed = index < current,
                         onClick = { onSelect(index) },
                     )
                 }
@@ -916,13 +1158,26 @@ private fun EpisodesOverlay(
 }
 
 /**
- * 清晰度菜单：列出当前流的视频分辨率，选中后用轨道选择参数限高。
- * 「自动」= 清掉手动限制，交给 ExoPlayer 按带宽自适应。
+ * 清晰度菜单。
+ *
+ * 两种档位来源，**优先用第一种**：
+ *
+ * 1. **[qualities]** — 解析结果里带的真实档位（B站 qn / 抖音 bit_rate）。
+ *    换档要带 qn 重新解析一次取新地址：ExoPlayer 的轨道限高只能在
+ *    **当前这一路流内**换分辨率，拿不到比它更高的画质（MP4 直链常只给 720P，
+ *    1080P 只在 DASH 里有）。没有这个列表时说明解析侧没给分档，退回第 2 种。
+ * 2. **轨道限高** — 当前流里已经有多条视频轨道时（例如 HLS 变体），
+ *    用 [Player.KEY_MAX_VIDEO_HEIGHT] 限高，不重新取流。
  */
 @Composable
 private fun QualityOverlay(
     controller: Player?,
     videoHeight: Int,
+    qualities: List<MediaQuality>,
+    selectedKey: String?,
+    switching: Boolean,
+    error: String?,
+    onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
     onDismiss: () -> Unit,
 ) {
@@ -945,10 +1200,21 @@ private fun QualityOverlay(
         modifier = modifier,
         onDismiss = onDismiss,
     ) {
-        if (heights.isEmpty()) {
-            PlayerMenuHint("当前播放没有可选清晰度")
-        } else {
-            LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+        when {
+            switching -> PlayerMenuHint("正在切换清晰度…")
+            qualities.size > 1 -> LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                itemsIndexed(qualities) { _, quality ->
+                    PlayerMenuRow(
+                        text = quality.label,
+                        selected = quality.key == selectedKey,
+                        onClick = { onPick(quality.key) },
+                    )
+                }
+                error?.let { msg ->
+                    item { PlayerMenuHint(msg) }
+                }
+            }
+            heights.isNotEmpty() -> LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
                 val options: List<Pair<String, Int?>> = listOf("自动" to null) + heights.map { "${it}P" to it }
                 itemsIndexed(options) { _, (label, maxHeight) ->
                     val selected = if (maxHeight == null) {
@@ -974,6 +1240,7 @@ private fun QualityOverlay(
                     )
                 }
             }
+            else -> PlayerMenuHint("当前播放没有可选清晰度")
         }
     }
 }

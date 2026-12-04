@@ -58,6 +58,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric 单测（小说翻页实测）需要真实安卓资源
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -109,6 +111,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+    testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.kotlinx.serialization.json)
 

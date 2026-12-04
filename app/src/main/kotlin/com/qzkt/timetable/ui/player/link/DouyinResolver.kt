@@ -44,6 +44,7 @@ class DouyinResolver(
         withContext(Dispatchers.IO) { resolveBlocking(link, userHeaders) }
 
     private fun resolveBlocking(link: MediaLink.Douyin, userHeaders: Map<String, String>): ResolvedMedia {
+        userHeaders.cookiesIntoJar()
         ensureTtwid(userHeaders)
 
         var awemeId = link.awemeId
@@ -120,6 +121,20 @@ class DouyinResolver(
     }
 
     /**
+     * 用户填的 `Cookie: sessionid=…`（设置里存的抖音账号也走这条路）收进 CookieJar，
+     * 和 ttwid 拼在一起显式带上 —— 留在普通请求头里会被 [shareHeaders] 的 jar Cookie
+     * 覆盖掉，登录态就白带了。做法与 B站的 cookiesIntoJar 对齐。
+     */
+    private fun Map<String, String>.cookiesIntoJar() {
+        val raw = this["Cookie"] ?: this["cookie"] ?: return
+        val jar = client.cookieJar as? LinkCookieJar ?: return
+        raw.split(';').forEach { pair ->
+            val eq = pair.indexOf('=')
+            if (eq > 0) jar.put(".douyin.com", pair.substring(0, eq).trim(), pair.substring(eq + 1).trim())
+        }
+    }
+
+    /**
      * 分享页的 SSR 必须带 ttwid（实测无 ttwid 时图文分享页是空壳，`_ROUTER_DATA`
      * 里只有页面元数据、没有作品数据）——显式放进 Cookie 头，不依赖 CookieJar
      * 的域名匹配；jar 里其它的抖音 Cookie 一起带上无妨。
@@ -175,8 +190,19 @@ class DouyinResolver(
         "$musicApiBase/aweme/v1/music/detail/?music_id=$musicId" +
             "&aid=1128&version_name=23.5.0&device_platform=android&os_version=2333"
 
-    private fun DouyinItem.asResolved(page: String, headers: Map<String, String>): ResolvedMedia =
-        ResolvedMedia(
+    private fun DouyinItem.asResolved(page: String, headers: Map<String, String>): ResolvedMedia {
+        // 各档地址解析时就都拿到了，把命中 UA 的请求头补给每一档（CDN 认 UA）。
+        // 当前档位按实际用的那条地址认：主地址就是某一档时选它，否则补一档「默认」。
+        val options = qualities.map { it.copy(headers = headers) }
+        val current = options.firstOrNull { it.url == playUrl }
+        val all = when {
+            options.isEmpty() -> emptyList()
+            current != null -> options
+            else -> listOf(
+                MediaQuality(key = "dy-default", label = "默认", url = playUrl.orEmpty(), headers = headers),
+            ) + options
+        }
+        return ResolvedMedia(
             // 图集作品以图为主：不放幻灯片视频的播放地址，界面按图集展示
             url = if (images.isNotEmpty()) "" else playUrl.orEmpty(),
             title = title ?: titleInHtml(page),
@@ -191,7 +217,10 @@ class DouyinResolver(
             images = images,
             musicUrl = musicUrl,
             musicTitle = musicTitle,
+            qualities = if (images.isNotEmpty()) emptyList() else all,
+            qualityKey = if (images.isNotEmpty()) null else (current?.key ?: all.firstOrNull()?.key),
         )
+    }
 
     /**
      * 抖音对没有反爬 Cookie 的请求会返回**空壳分享页**：图文（note）分享页实测
@@ -271,6 +300,11 @@ internal data class DouyinItem(
      * music/detail 接口补 play_url）。
      */
     val musicId: String? = null,
+    /**
+     * 可选清晰度（video.bit_rate 里每一档的无水印直链，高→低）。
+     * 分享页没给 bit_rate 时为空，这时只有 [playUrl] 那一路，界面不显示选择器。
+     */
+    val qualities: List<MediaQuality> = emptyList(),
 )
 
 /**
@@ -423,6 +457,9 @@ internal fun itemOf(item: JSONObject): DouyinItem? {
         if (it.startsWith("//")) "https:$it" else it
     }
     val url = raw?.let(::normalizePlayUrl)
+    // 多档清晰度：video.bit_rate 里每档一路 play_addr（gear_name 是档位名，
+    // 例如 adapt_low_720_0）。这里全部转成无水印直链，用户选哪档就下哪档。
+    val qualities = douyinQualities(video)
     // 图集：images 数组里每个元素是一张图，形状是 {uri, url_list:[...]}
     // —— 直接把这张图的对象交给 firstUrl（url_list 是数组，不能再 optJSONObject 一层）
     val images = item.optJSONArray("images")?.let { array ->
@@ -447,7 +484,43 @@ internal fun itemOf(item: JSONObject): DouyinItem? {
         musicTitle = music?.optString("title")?.ifBlank { null },
         // 分享页 SSR 的音乐对象只有 mid/歌名/封面，播放地址要走 music/detail 补
         musicId = music?.optString("mid")?.ifBlank { null },
+        qualities = qualities,
     )
+}
+
+/**
+ * `video.bit_rate` → 可选清晰度（高→低）。
+ *
+ * 每档形状：`{gear_name, bit_rate, quality_type, play_addr:{uri,url_list}}`，
+ * 有的版本还带 `width/height`。档位名优先用 gear_name 里的高度（`adapt_low_720_0` → 720P），
+ * 认不出就用 quality_type / 序号兜底，至少让用户能区分「这是另一档」。
+ * 地址一律走 [normalizePlayUrl]（去水印 + 升 https），和主地址同一套规则。
+ */
+internal fun douyinQualities(video: JSONObject?): List<MediaQuality> {
+    val array = video?.optJSONArray("bit_rate") ?: return emptyList()
+    return (0 until array.length()).mapNotNull { index ->
+        val entry = array.optJSONObject(index) ?: return@mapNotNull null
+        val url = firstUrl(entry.optJSONObject("play_addr"))?.let(::normalizePlayUrl)
+            ?: return@mapNotNull null
+        val height = entry.optInt("height", 0).takeIf { it > 0 }
+            ?: Regex("""(\d{3,4})""").find(entry.optString("gear_name"))?.groupValues?.get(1)?.toIntOrNull()
+            ?: 0
+        val label = when {
+            height > 0 -> height.toString() + "P"
+            entry.optString("gear_name").isNotBlank() -> entry.optString("gear_name")
+            else -> "档位 " + (index + 1)
+        }
+        MediaQuality(
+            key = "dy$index",
+            label = label,
+            url = url,
+            headers = emptyMap(),   // 播放/下载那侧统一用命中 UA 的请求头，见 asResolved
+            height = height,
+            bandwidth = entry.optLong("bit_rate", 0L),
+            size = entry.optJSONObject("play_addr")?.optLong("data_size", 0L)?.takeIf { it > 0 },
+        )
+    }.distinctBy { it.url }
+        .sortedWith(compareByDescending<MediaQuality> { it.height }.thenByDescending { it.bandwidth })
 }
 
 /** `{uri, url_list:[…]}` 形状的地址对象 → 第一条可用的 http(s) 地址。 */

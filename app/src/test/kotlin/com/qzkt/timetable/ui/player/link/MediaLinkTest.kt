@@ -102,6 +102,31 @@ class MediaLinkTest {
     }
 
     @Test
+    fun `芒果TV的几种地址`() {
+        val album = detectShareLink("https://www.mgtv.com/b/782868/23423317.html") as MediaLink.MangoTv
+        assertEquals("23423317", album.videoId)
+        assertEquals("782868", album.collectionId)
+
+        val single = detectShareLink("看看这个 https://m.mgtv.com/s/23423317.html") as MediaLink.MangoTv
+        assertEquals("23423317", single.videoId)
+
+        val query = detectShareLink("https://www.mgtv.com/discover?vid=23423317") as MediaLink.MangoTv
+        assertEquals("23423317", query.videoId)
+
+        val albumOnly = detectShareLink("https://www.mgtv.com/b/782868.html") as MediaLink.MangoTv
+        assertNull(albumOnly.videoId)
+        assertEquals("782868", albumOnly.collectionId)
+
+        val drama = detectShareLink("https://www.mgtv.com/h/812213.html") as MediaLink.MangoTv
+        assertNull(drama.videoId)
+        assertEquals("812213", drama.collectionId)
+
+        val dramaZero = detectShareLink("https://m.mgtv.com/h/812213/0.html") as MediaLink.MangoTv
+        assertNull(dramaZero.videoId)
+        assertEquals("812213", dramaZero.collectionId)
+    }
+
+    @Test
     fun `普通流地址不当作分享链接`() {
         assertNull(detectShareLink("https://example.com/live/index.m3u8"))
         assertNull(detectShareLink("http://192.168.1.10:8080/movie.mp4"))

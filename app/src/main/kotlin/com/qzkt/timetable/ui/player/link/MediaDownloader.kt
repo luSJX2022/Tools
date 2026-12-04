@@ -34,6 +34,30 @@ class MediaDownloader(private val client: OkHttpClient = mediaDownloadClient()) 
     ): Long = downloadResource(url, headers, sink, 0L, onProgress)
 
     /**
+     * 列出 HLS 主列表里的各档清晰度（变体），供界面做清晰度选择。
+     *
+     * 不是主列表（只有分片）、请求失败或格式不认识时返回空列表 —— 这时按单档处理，
+     * 不影响原来的下载流程。各档地址就是子播放列表，选中后照常走 [downloadHls]。
+     */
+    suspend fun hlsQualities(url: String, headers: Map<String, String>): List<MediaQuality> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val (effectiveUrl, lines) = fetchPlaylist(url, headers)
+                parseVariants(lines, effectiveUrl).mapIndexed { index, variant ->
+                    MediaQuality(
+                        key = "hls$index",
+                        label = if (variant.height > 0) variant.height.toString() + "P"
+                        else String.format(java.util.Locale.US, "%.1f Mbps", variant.bandwidth / 1_000_000.0),
+                        url = variant.url,
+                        headers = headers,
+                        height = variant.height,
+                        bandwidth = variant.bandwidth,
+                    )
+                }.sortedWith(compareByDescending<MediaQuality> { it.height }.thenByDescending { it.bandwidth })
+            }.getOrDefault(emptyList())
+        }
+
+    /**
      * 下载普通 HLS 播放列表并将分片合并为 MPEG-TS。
      * 对加密、字节范围和 fragmented-MP4 播放列表明确报错，避免生成无法播放的残文件。
      */
@@ -50,7 +74,7 @@ class MediaDownloader(private val client: OkHttpClient = mediaDownloadClient()) 
             val (effectiveUrl, lines) = fetchPlaylist(playlistUrl, headers)
             val variants = parseVariants(lines, effectiveUrl)
             if (variants.isNotEmpty()) {
-                playlistUrl = variants.maxBy { it.first }.second
+                playlistUrl = variants.maxBy { it.bandwidth }.url
             } else {
                 segments = parseSegments(lines, effectiveUrl)
                 break
@@ -142,17 +166,20 @@ class MediaDownloader(private val client: OkHttpClient = mediaDownloadClient()) 
         }
     }
 
-    private fun parseVariants(lines: List<String>, playlistUrl: String): List<Pair<Long, String>> {
-        val variants = mutableListOf<Pair<Long, String>>()
+    private fun parseVariants(lines: List<String>, playlistUrl: String): List<HlsVariant> {
+        val variants = mutableListOf<HlsVariant>()
         var bandwidth = -1L
+        var height = 0
         lines.forEach { line ->
             when {
                 line.startsWith("#EXT-X-STREAM-INF:", ignoreCase = true) -> {
                     bandwidth = BANDWIDTH_REGEX.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                    height = RESOLUTION_REGEX.find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 0
                 }
                 line.isNotBlank() && !line.startsWith("#") && bandwidth >= 0L -> {
-                    variants += bandwidth to resolvePlaylistUrl(playlistUrl, line)
+                    variants += HlsVariant(bandwidth, height, resolvePlaylistUrl(playlistUrl, line))
                     bandwidth = -1L
+                    height = 0
                 }
             }
         }
@@ -190,8 +217,13 @@ class MediaDownloader(private val client: OkHttpClient = mediaDownloadClient()) 
         const val MAX_PLAYLIST_DEPTH = 3
         const val MAX_PLAYLIST_BYTES = 2 * 1024 * 1024
         val BANDWIDTH_REGEX = Regex("""(?:^|[:,])BANDWIDTH=(\d+)""", RegexOption.IGNORE_CASE)
+        /** RESOLUTION=1920x1080 → 取后面那个数当分辨率高。 */
+        val RESOLUTION_REGEX = Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE)
     }
 }
+
+/** HLS 主列表里的一档变体：码率、分辨率高和子播放列表地址。 */
+internal data class HlsVariant(val bandwidth: Long, val height: Int, val url: String)
 
 /** 解析链接使用短超时；大文件下载使用独立客户端，不设置整次请求超时。 */
 internal fun mediaDownloadClient(): OkHttpClient =
@@ -232,6 +264,15 @@ fun downloadableFileName(title: String?, url: String, fallback: String = "video"
     val cleaned = (title ?: "").replace(ILLEGAL_NAME_CHARS, "_").trim().trimEnd('.', ' ')
     val base = cleaned.removeSuffix("." + ext).take(60).ifBlank { fallback }
     return base + "." + ext
+}
+
+/** DASH 双流最终由 MediaMuxer 封装为 MP4，文件名固定使用 .mp4。 */
+fun downloadableDashFileName(title: String?, url: String, fallback: String = "video"): String {
+    val generated = downloadableFileName(title, url, fallback)
+    val base = generated.substringBeforeLast('.', generated)
+        .removeSuffix(".m4s")
+        .removeSuffix(".mpd")
+    return base.ifBlank { fallback } + ".mp4"
 }
 
 /** 给 MediaStore 用的 MIME；认不出就当视频。 */

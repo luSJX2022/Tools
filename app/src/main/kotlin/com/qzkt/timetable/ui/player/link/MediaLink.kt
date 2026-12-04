@@ -12,6 +12,7 @@ package com.qzkt.timetable.ui.player.link
 enum class MediaPlatform(val label: String) {
     BILIBILI("B站"),
     DOUYIN("抖音"),
+    MANGOTV("芒果TV"),
 }
 
 /** 认出来的一条链接。 */
@@ -53,10 +54,20 @@ sealed interface MediaLink {
     ) : MediaLink {
         override val platform: MediaPlatform get() = MediaPlatform.DOUYIN
     }
+
+    /** 芒果 TV 影视条目；现代链接形如 /b/{专辑id}/{视频id}.html 或 /s/{视频id}.html。 */
+    data class MangoTv(
+        override val url: String,
+        val videoId: String? = null,
+        val collectionId: String? = null,
+    ) : MediaLink {
+        override val platform: MediaPlatform get() = MediaPlatform.MANGOTV
+    }
 }
 
 private val BILIBILI_HOSTS = listOf("bilibili.com", "b23.tv", "bili2233.cn")
 private val DOUYIN_HOSTS = listOf("douyin.com", "iesdouyin.com", "amemv.com")
+private val MANGOTV_HOSTS = listOf("mgtv.com")
 
 /** 分享文案里的 http(s) 地址；中文标点直接当边界，省得把后面的说明文字也吞进来。 */
 private val URL_IN_TEXT = Regex(
@@ -66,7 +77,7 @@ private val URL_IN_TEXT = Regex(
 
 /** 有的分享文案只有域名没有协议头（例如 www.bilibili.com/video/BV…）。 */
 private val BARE_URL_IN_TEXT = Regex(
-    """(?:www\.|m\.|v\.)?(?:bilibili\.com|b23\.tv|douyin\.com|iesdouyin\.com)/[^\s\u4e00-\u9fff，。！？；：、"“”‘’（）()【】《》]*""",
+    """(?:www\.|m\.|v\.)?(?:bilibili\.com|b23\.tv|douyin\.com|iesdouyin\.com|mgtv\.com)/[^\s\u4e00-\u9fff，。！？；：、"“”‘’（）()【】《》]*""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -105,7 +116,7 @@ fun extractShareUrl(text: String): String? {
 }
 
 /**
- * 认出一条 B站 / 抖音链接；不是这两个平台的地址返回 null（调用方按普通流地址处理）。
+ * 认出一条 B站 / 抖音 / 芒果 TV 链接；不是这些平台的地址返回 null（调用方按普通流地址处理）。
  */
 fun detectShareLink(text: String): MediaLink? {
     val url = extractShareUrl(text) ?: return null
@@ -113,6 +124,7 @@ fun detectShareLink(text: String): MediaLink? {
     return when {
         hostMatches(host, BILIBILI_HOSTS) -> parseBilibiliUrl(url)
         hostMatches(host, DOUYIN_HOSTS) -> parseDouyinUrl(url)
+        hostMatches(host, MANGOTV_HOSTS) -> parseMangoTvUrl(url)
         else -> null
     }
 }
@@ -154,6 +166,23 @@ internal fun parseDouyinUrl(url: String): MediaLink.Douyin {
         awemeId = fromPath ?: fromQuery,
         musicId = MUSIC_ID_PATTERN.find(path)?.groupValues?.get(1),
     )
+}
+
+/** 芒果 TV：/b/{专辑id}/{视频id}.html、/s/{视频id}.html、老版 /v/…/{视频id}.html。 */
+internal fun parseMangoTvUrl(url: String): MediaLink.MangoTv {
+    val segments = pathOf(url).split('/').filter { it.isNotBlank() }
+    val numbers = segments.mapNotNull { it.substringBefore('.').toLongOrNull()?.toString() }
+    val queryId = listOf("vid", "video_id", "id")
+        .firstNotNullOfOrNull { name -> queryParam(queryOf(url), name) }
+        ?.takeIf { it.all(Char::isDigit) }
+    val prefix = segments.firstOrNull()
+    val videoId = when {
+        queryId != null -> queryId
+        prefix in setOf("b", "l", "h") -> numbers.getOrNull(1)?.takeIf { it != "0" }
+        else -> numbers.lastOrNull()
+    }
+    val collectionId = if (prefix in setOf("b", "l", "h")) numbers.firstOrNull() else null
+    return MediaLink.MangoTv(url = url, videoId = videoId, collectionId = collectionId)
 }
 
 /** 主页/直播之类的地址可能是这一串数字，直接从 HTML 里捞。 */

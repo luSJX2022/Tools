@@ -90,6 +90,31 @@ class MediaDownloaderTest {
         assertTrue(seenHeaders.any { it.equals("referer: https://video.example/", ignoreCase = true) })
     }
 
+    /** 主列表带 RESOLUTION 时要列出各档清晰度，供界面选。 */
+    @Test
+    fun `HLS主列表列出各档清晰度`() = runBlocking {
+        val qualities = MediaDownloader().hlsQualities("$base/master.m3u8", emptyMap())
+        assertEquals(listOf("1080P", "540P"), qualities.map { it.label })
+        assertEquals(listOf(1080, 540), qualities.map { it.height })
+        assertTrue(qualities.first().url.endsWith("/stream/high/index.m3u8"))
+        // 不是主列表（只有分片）时没有可选档
+        assertTrue(MediaDownloader().hlsQualities("$base/stream/low.m3u8", emptyMap()).isEmpty())
+    }
+
+    /** 限高选档：取不超过上限的最高一档；不限高取最高；一档都不满足时退回最低档。 */
+    @Test
+    fun `按限高挑清晰度`() {
+        val q1080 = MediaQuality("a", "1080P", "u1", emptyMap(), height = 1080)
+        val q720 = MediaQuality("b", "720P", "u2", emptyMap(), height = 720)
+        val q480 = MediaQuality("c", "480P", "u3", emptyMap(), height = 480)
+        val all = listOf(q1080, q720, q480)
+        assertEquals(q1080, pickQuality(all, 0))
+        assertEquals(q720, pickQuality(all, 720))
+        assertEquals(q720, pickQuality(all, 1000))
+        assertEquals(q480, pickQuality(all, 360))
+        assertNull(pickQuality(emptyList(), 720))
+    }
+
     @Test
     fun `HLS加密播放列表明确拒绝`() = runBlocking {
         val error = runCatching {
@@ -133,6 +158,8 @@ class MediaDownloaderTest {
         assertEquals("剧名.ts", downloadableFileName("剧名", "$base/video.m3u8"))
         assertEquals("很长".repeat(30).take(60) + ".mp4", downloadableFileName("很长".repeat(30), "$base/v.mp4"))
         assertEquals("video.mp4", downloadableFileName("   ", "$base/v.mp4"))
+        assertEquals("movie.mp4", downloadableDashFileName("movie.m4s", "$base/video.m4s"))
+        assertEquals("video.mp4", downloadableDashFileName(null, "$base/stream.mpd"))
     }
 
     @Test
@@ -160,8 +187,8 @@ class MediaDownloaderTest {
         when (exchange.requestURI.path) {
             "/master.m3u8" -> return respond(
                 exchange,
-                "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nstream/low.m3u8\n" +
-                    "#EXT-X-STREAM-INF:BANDWIDTH=2000\nstream/high/index.m3u8\n",
+                "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000,RESOLUTION=960x540\nstream/low.m3u8\n" +
+                    "#EXT-X-STREAM-INF:BANDWIDTH=2000,RESOLUTION=1920x1080\nstream/high/index.m3u8\n",
                 "application/vnd.apple.mpegurl",
             )
             "/redirect.m3u8" -> {

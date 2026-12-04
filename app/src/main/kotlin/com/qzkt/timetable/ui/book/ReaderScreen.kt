@@ -109,11 +109,15 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
     val serif by viewModel.serif.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val pageMode by viewModel.pageMode.collectAsStateWithLifecycle()
 
     var text by remember { mutableStateOf<String?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var lastIndex by remember { mutableIntStateOf(book.lastIndex) }
     var showCatalog by remember { mutableStateOf(false) }
+    // 分页模式的定位目标（进度恢复 / 目录 / 章节跳转都写它），jumpTick 每次定位递增
+    var jumpIndex by remember { mutableIntStateOf(book.lastIndex) }
+    var jumpTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     // 阅读页只认自己的阅读主题，不跟 App 全局深浅走 ——
@@ -135,7 +139,14 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
     }
     // 章节目录：从正文里认「第一章 / 序章 / Chapter 1」这类标题
     val chapters = remember(paragraphs) { ChapterParser.parse(paragraphs) }
+    val headingIndices = remember(chapters) { chapters.map { it.index }.toSet() }
     val listState = rememberLazyListState()
+    // 章节跳转：两种模式各走各的定位通道
+    fun jumpTo(index: Int) {
+        jumpIndex = index
+        jumpTick++
+        scope.launch { listState.scrollToItem(index) }
+    }
 
     // 恢复上次进度：段落总数和记录时一致才跳（文件被改过就不乱跳）
     //
@@ -157,6 +168,8 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
             else -> 0
         }
         if (target in 0 until total) listState.scrollToItem(target)
+        jumpIndex = target
+        jumpTick++
         lastIndex = target
     }
 
@@ -203,7 +216,7 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
             val prevChapter = chapters.getOrNull(currentChapter - 1)
             val nextChapter = chapters.getOrNull(currentChapter + 1)
             TextButton(
-                onClick = { prevChapter?.let { scope.launch { listState.scrollToItem(it.index) } } },
+                onClick = { prevChapter?.let { jumpTo(it.index) } },
                 enabled = prevChapter != null,
             ) {
                 Text("上一章", color = if (prevChapter != null) theme.text2 else theme.muted, fontSize = 13.sp)
@@ -216,7 +229,7 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
                 )
             }
             TextButton(
-                onClick = { nextChapter?.let { scope.launch { listState.scrollToItem(it.index) } } },
+                onClick = { nextChapter?.let { jumpTo(it.index) } },
                 enabled = nextChapter != null,
             ) {
                 Text("下一章", color = if (nextChapter != null) theme.text2 else theme.muted, fontSize = 13.sp)
@@ -234,6 +247,19 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
                 text = "打不开这本书：$loadError",
                 color = Color(0xFFD95440),
                 modifier = Modifier.align(Alignment.Center).padding(padding).padding(24.dp),
+            )
+            pageMode.paged -> PagedReaderContent(
+                paragraphs = paragraphs,
+                headingIndices = headingIndices,
+                typography = typography,
+                fontSizeSp = fontSize,
+                bg = theme.bg,
+                textColor = theme.text,
+                mode = pageMode,
+                firstIndex = jumpIndex,
+                jumpTick = jumpTick,
+                onIndexChanged = { lastIndex = it },
+                modifier = Modifier.fillMaxSize().padding(padding),
             )
             else -> LazyColumn(
                 state = listState,
@@ -254,7 +280,7 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
                         // 空段落压成半个段距，别留一整行空白（墨阅 p.is-empty { display:none }）
                         Spacer(Modifier.height(typography.paragraphGap / 2))
                     } else {
-                        val isHeading = chapters.any { it.index == index }
+                        val isHeading = index in headingIndices
                         Text(
                             text = if (isHeading) paragraph else "　　" + paragraph,
                             fontSize = if (isHeading) (fontSize + 2).sp else typography.fontSize,
@@ -280,7 +306,7 @@ private fun LocalReader(book: Book, viewModel: BookViewModel, onBack: () -> Unit
             textColor = theme.text2,
             onSelect = { chapter ->
                 showCatalog = false
-                scope.launch { listState.scrollToItem(chapter.index) }
+                jumpTo(chapter.index)
             },
             onDismiss = { showCatalog = false },
         )
@@ -334,6 +360,7 @@ private fun OnlineReader(book: Book, viewModel: BookViewModel, onBack: () -> Uni
     // 在线书同样只认阅读主题
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val serif by viewModel.serif.collectAsStateWithLifecycle()
+    val pageMode by viewModel.pageMode.collectAsStateWithLifecycle()
     val source = remember(book.sourceKey) { BookSources.byKey(book.sourceKey) }
 
     var chapters by remember { mutableStateOf<List<OnlineChapter>?>(null) }
@@ -416,6 +443,40 @@ private fun OnlineReader(book: Book, viewModel: BookViewModel, onBack: () -> Uni
                 TextButton(onClick = { reloadTick++ }) { Text("重试") }
             }
 
+            pageMode.paged -> {
+                // 章节标题并进第一页；换章（jumpTick = chapterIndex）回到章首
+                val pagedParagraphs = remember(paragraphs, chapterTitle) {
+                    if (chapterTitle.isNotBlank()) listOf(chapterTitle) + paragraphs else paragraphs
+                }
+                val pagedHeadings = remember(chapterTitle) {
+                    if (chapterTitle.isNotBlank()) setOf(0) else emptySet()
+                }
+                val onlineTypography = remember(fontSize) {
+                    ReaderTypography(
+                        fontSize = fontSize.sp,
+                        lineHeight = (fontSize * 1.7f).sp,
+                        paragraphGap = 12.dp,
+                        serif = false,
+                    )
+                }
+                PagedReaderContent(
+                    paragraphs = pagedParagraphs,
+                    headingIndices = pagedHeadings,
+                    typography = onlineTypography,
+                    fontSizeSp = fontSize,
+                    bg = bgColor,
+                    textColor = textColor,
+                    mode = pageMode,
+                    firstIndex = 0,
+                    jumpTick = chapterIndex,
+                    onIndexChanged = { },
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    indent = false,
+                    headingGap = 12.dp,
+                    horizontalPad = 18.dp,
+                    verticalPad = 12.dp,
+                )
+            }
             else -> LazyColumn(
                 // 顶栏 / 底栏常驻，正文按它们的高度留出空间
                 modifier = Modifier.fillMaxSize().padding(padding),

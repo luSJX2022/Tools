@@ -1,5 +1,8 @@
 package com.qzkt.timetable.data.anime
 
+import com.qzkt.timetable.ui.player.link.MediaQuality
+import com.qzkt.timetable.ui.player.link.MediaPart
+import kotlinx.serialization.Transient
 import kotlinx.serialization.Serializable
 
 /** 列表 / 搜索结果里的一部番。 */
@@ -86,4 +89,35 @@ data class AnimePlayRequest(
     val description: String? = null,
     /** 封面图地址（影视海报 / 解析封面）；简介顶部的封面行用。 */
     val pic: String? = null,
+    /**
+     * DASH 视频流地址（B站高清）。非空时播放器把它和 [audioUrl] 合并播放，
+     * 这时 [url] 只是兜底（合并失败 / 播放器不支持时回退用它）。
+     */
+    val videoUrl: String? = null,
+    /** DASH 音频流地址，与 [videoUrl] 成对出现。 */
+    val audioUrl: String? = null,
+    /**
+     * 可切换的清晰度档位（B站按 qn / 抖音按 bit_rate）。
+     *
+     * 从「链接解析」进来的 B 站视频靠它在播放页切清晰度 —— 换档要带 qn 重新解析，
+     * 光靠 ExoPlayer 的轨道限高只能在**当前这一路流内**选，拿不到更高画质。
+     */
+    @Transient
+    val qualities: List<MediaQuality> = emptyList(),
+    /** 当前档位标识（[MediaQuality.key]）。 */
+    val qualityKey: String? = null,
+    /**
+     * 原始解析输入（分享文案 / 链接）。换清晰度、换集时要靠它重新解析。
+     * 影视页进来的没有这个值（那种情况用 [episodes]）。
+     */
+    val resolveInput: String? = null,
+    /**
+     * 这部剧的可播条目（B站分P / 番剧剧集），与 [episodes] 不同：
+     * [episodes] 是影视站的选集（换了要重新取影视源地址），
+     * [parts] 是链接解析出来的分集（换了要带 qn/page 重新解析）。
+     */
+    @Transient
+    val parts: List<com.qzkt.timetable.ui.player.link.MediaPart> = emptyList(),
+    /** 当前播的是 [parts] 里的第几个（0 起）。 */
+    val partIndex: Int = 0,
 )

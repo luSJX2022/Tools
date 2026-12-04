@@ -3,6 +3,7 @@ package com.qzkt.timetable.ui.player
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -12,7 +13,6 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.qzkt.timetable.data.net.ipv4First
@@ -39,27 +39,6 @@ class PlaybackService : MediaSessionService() {
             // 硬件解码失败时回退软件解码（真机上遇到过硬解 BAD_VALUE 配不起来）
             .setEnableDecoderFallback(true)
 
-        // 取流走 OkHttp：连接池复用、断线自动重连、跨协议重定向原生支持。
-        // 默认的 HttpURLConnection 遇到忽快忽慢的免费 CDN，一断就整个报错，
-        // 表现就是频繁卡顿。
-        val http = OkHttpDataSource.Factory(
-            OkHttpClient.Builder()
-                .ipv4First()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(true)
-                .build(),
-        )
-
-        // 请求头（防盗链）要在真正发请求的那一层注入，所以缓存层包在外面
-        val upstream = ResolvingDataSource.Factory(http, StreamHeaders::applyTo)
-
-        // 分片落盘：下过的段直接读缓存，回拖、重播、二次缓冲都不再走网络
-        val dataSource = CacheDataSource.Factory()
-            .setCache(playbackCache(this))
-            .setUpstreamDataSourceFactory(upstream)
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-
         // 缓冲策略：最多垫 120 秒，够 3 秒就开播；真卡住后攒够 8 秒再继续，
         // 避免「放一秒卡一下」。60 秒内回退的位置不用重新下载。
         val loadControl = DefaultLoadControl.Builder()
@@ -73,7 +52,7 @@ class PlaybackService : MediaSessionService() {
             .setBackBuffer(60_000, true)
             .build()
 
-        val player = ExoPlayer.Builder(this, renderers, DefaultMediaSourceFactory(dataSource))
+        val player = ExoPlayer.Builder(this, renderers, DashMergeMediaSourceFactory(mediaDataSource(this)))
             .setLoadControl(loadControl)
             .build()
             .apply {
@@ -110,6 +89,35 @@ class PlaybackService : MediaSessionService() {
     companion object {
         @Volatile
         private var cache: SimpleCache? = null
+
+        /**
+         * 播放用取流数据源：OkHttp + 防盗链请求头 + 分片落盘缓存。
+         *
+         * 播放服务用它，播放页拼 DASH 音视频源时也用它 —— 两条路必须是同一套，
+         * 否则 B站 CDN 认的 Referer / UA 会有一路对不上，表现就是 403。
+         */
+        fun mediaDataSource(context: Context): DataSource.Factory {
+            // 取流走 OkHttp：连接池复用、断线自动重连、跨协议重定向原生支持。
+            // 默认的 HttpURLConnection 遇到忽快忽慢的免费 CDN，一断就整个报错，
+            // 表现就是频繁卡顿。
+            val http = OkHttpDataSource.Factory(
+                OkHttpClient.Builder()
+                    .ipv4First()
+                    .connectTimeout(15, TimeUnit.SECONDS)
+                    .readTimeout(30, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(true)
+                    .build(),
+            )
+
+            // 请求头（防盗链）要在真正发请求的那一层注入，所以缓存层包在外面
+            val upstream = ResolvingDataSource.Factory(http, StreamHeaders::applyTo)
+
+            // 分片落盘：下过的段直接读缓存，回拖、重播、二次缓冲都不再走网络
+            return CacheDataSource.Factory()
+                .setCache(playbackCache(context))
+                .setUpstreamDataSourceFactory(upstream)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        }
 
         /**
          * 进程内唯一的播放缓存。SimpleCache 对同一个目录只允许一个实例，

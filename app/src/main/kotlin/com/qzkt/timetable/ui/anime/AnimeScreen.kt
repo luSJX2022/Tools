@@ -541,7 +541,7 @@ private fun FilterTab(
         OutlinedTextField(
             value = queryInput,
             onValueChange = onQueryChange,
-            placeholder = { Text("搜番剧名，比如「咒术回战」", style = MaterialTheme.typography.bodySmall) },
+            placeholder = { Text("搜索所有源的影视", style = MaterialTheme.typography.bodySmall) },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium,
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -625,7 +625,10 @@ private fun FilterTab(
             listState = listState,
             viewModel = viewModel,
             filterAiContent = filterAiContent,
-            onOpenDetail = onOpenDetail,
+            onOpenDetail = { item ->
+                viewModel.openDetail(item.id, item.source)
+                onOpenDetail(item.id)
+            },
         )
     }
 }
@@ -1135,7 +1138,7 @@ private fun BrowseGrid(
     listState: AnimeListState,
     viewModel: AnimeViewModel,
     filterAiContent: Boolean,
-    onOpenDetail: (id: String) -> Unit,
+    onOpenDetail: (AnimeItem) -> Unit,
 ) {
     val gridState = rememberLazyGridState()
     val visibleItems = remember(listState.items, filterAiContent) {
@@ -1194,14 +1197,14 @@ private fun BrowseGrid(
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "browse_header", span = { GridItemSpan(3) }) {
-                SectionHeader("共 " + visibleItems.size + " 部")
+                SectionHeader((if (listState.mode == AnimeListState.Mode.SEARCH) "全源搜索 " else "") + "共 " + visibleItems.size + " 部")
             }
             items(visibleItems, key = { it.source + it.id }) { item ->
                 PosterCard(
                     name = item.name,
                     pic = item.pic,
                     remark = item.remark.takeIf { it.isNotBlank() },
-                    onClick = { onOpenDetail(item.id) },
+                    onClick = { onOpenDetail(item) },
                 )
             }
             if (listState.loading && visibleItems.isNotEmpty()) {

@@ -90,10 +90,11 @@ import com.qzkt.timetable.data.book.OnlineBook
 import com.qzkt.timetable.ui.common.FloatingTabBar
 import com.qzkt.timetable.ui.common.FloatingTabItem
 
-/** 图书的两个页签：书架 / 书城。 */
+/** 图书的三个页签：书架 / 书城 / 设置。 */
 private val BOOK_TABS = listOf(
     FloatingTabItem("书架", Icons.AutoMirrored.Filled.MenuBook),
     FloatingTabItem("书城", Icons.Default.Search),
+    FloatingTabItem("设置", Icons.Default.Settings),
 )
 
 /** 图书工具：书架（本地 TXT / DOCX）+ 书城（在线书源）。 */
@@ -114,7 +115,7 @@ fun BookshelfScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(ShelfFilter.ALL) }
     var pendingDelete by remember { mutableStateOf<Book?>(null) }
-    // 图书设置（书源 / 阅读偏好 / 书架数据）：原来在设置页，挪到本页右上角
+    // 图书设置（书源 / 阅读偏好 / 书架数据）：入口在底栏「设置」页签
     var showSettings by rememberSaveable { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -154,11 +155,6 @@ fun BookshelfScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
-                actions = {
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "图书设置")
-                    }
-                },
             )
         },
         floatingActionButton = {
@@ -187,7 +183,14 @@ fun BookshelfScreen(
             FloatingTabBar(
                 items = BOOK_TABS,
                 selectedIndex = if (tab == "shelf") 0 else 1,
-                onSelect = { tab = if (it == 0) "shelf" else "store" },
+                onSelect = { index ->
+                    when (index) {
+                        // 设置是动作页签：点开弹窗，不切换书架 / 书城，也不常驻高亮
+                        2 -> showSettings = true
+                        1 -> tab = "store"
+                        else -> tab = "shelf"
+                    }
+                },
             )
         },
     ) { padding ->
@@ -274,13 +277,14 @@ fun BookshelfScreen(
     }
 }
 
-/** 图书设置：在线书源切换 + 阅读偏好（字号 / 夜间）+ 书架数据（从设置页挪进来，右上角齿轮打开）。 */
+/** 图书设置：在线书源切换 + 阅读偏好（字号 / 夜间）+ 书架数据（底栏「设置」页签打开）。 */
 @Composable
 private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) {
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
     val night by viewModel.night.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val serif by viewModel.serif.collectAsStateWithLifecycle()
+    val pageMode by viewModel.pageMode.collectAsStateWithLifecycle()
     val selectedSourceKey by viewModel.sourceKey.collectAsStateWithLifecycle()
     val books by viewModel.books.collectAsStateWithLifecycle()
     val customSources by viewModel.customSources.collectAsStateWithLifecycle()
@@ -425,6 +429,44 @@ private fun BookSettingsDialog(viewModel: BookViewModel, onDismiss: () -> Unit) 
                         checked = night,
                         onCheckedChange = { viewModel.setNight(it) },
                     )
+                }
+                Spacer(Modifier.height(8.dp))
+                // 翻页方式：上下滚动（原样）/ 平移 / 覆盖 / 无动画
+                Text("翻页方式", fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PageMode.entries.forEach { option ->
+                        val selected = pageMode == option
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .clickable { viewModel.setPageMode(option) }
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                option.label,
+                                fontSize = 13.sp,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                option.desc,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
 
                 HorizontalDivider(
@@ -857,7 +899,7 @@ private fun StoreTab(
                                 color = MaterialTheme.colorScheme.error,
                             )
                             Text(
-                                text = "书源「$currentSourceName」连不上时，去 设置 →「图书」换一个书源再试",
+                                text = "书源「$currentSourceName」连不上时，点底栏「设置」换一个书源再试",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

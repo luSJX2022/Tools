@@ -17,6 +17,8 @@ import com.qzkt.timetable.data.anime.AnimeSource
 import com.qzkt.timetable.data.anime.CustomAnimeSource
 import com.qzkt.timetable.data.anime.MacCmsSource
 import com.qzkt.timetable.data.anime.VideoSources
+import com.qzkt.timetable.data.anime.asPage
+import com.qzkt.timetable.data.anime.searchAllAnimeSources
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import com.qzkt.timetable.data.PluginLog
@@ -41,7 +43,7 @@ data class AnimeListState(
 ) {
     enum class Mode { CATEGORY, SEARCH, FAVORITES }
 
-    val hasMore: Boolean get() = page in 1 until totalPages
+    val hasMore: Boolean get() = error != null || page in 1 until totalPages
 }
 
 /** 详情页状态。 */
@@ -122,6 +124,9 @@ class AnimeViewModel(private val store: AnimeStore) : ViewModel() {
 
     /** 当前列表请求；切分类/搜索时取消上一个，省得旧分类还在后台翻页。 */
     private var listJob: kotlinx.coroutines.Job? = null
+
+    /** 全源搜索里每个源下一次请求的页码；搜索切换时清空。 */
+    private var searchNextPages: Map<String, Int> = emptyMap()
 
     /** 首页「推荐」feed：当前源第一个分类的分页列表（banner 也从这里取前几部）。 */
     private val _home = MutableStateFlow(AnimeFeedState())
@@ -236,11 +241,13 @@ class AnimeViewModel(private val store: AnimeStore) : ViewModel() {
         source.list(fallback?.second ?: "", page)
     }
 
+    /** 并发搜索所有已启用源；结果按「源 + id」去重，各源独立翻页。 */
     fun search(keyword: String) {
         val query = keyword.trim()
         if (query.isEmpty()) return
         PluginLog.i("影视", "搜索「" + query + "」")
         viewModelScope.launch { store.addSearchHistory(query) }
+        searchNextPages = emptyMap()
         _list.value = AnimeListState(mode = AnimeListState.Mode.SEARCH, query = query)
         loadPage(reset = true)
     }
@@ -303,13 +310,26 @@ class AnimeViewModel(private val store: AnimeStore) : ViewModel() {
         if (reset) {
             listEpoch++
             listJob?.cancel()
+            if (state.mode != AnimeListState.Mode.SEARCH) searchNextPages = emptyMap()
         }
         val epoch = listEpoch
         _list.update { it.copy(loading = true, error = null) }
         listJob = viewModelScope.launch {
             runCatching {
                 when (state.mode) {
-                    AnimeListState.Mode.SEARCH -> source.search(state.query, targetPage)
+                    AnimeListState.Mode.SEARCH -> {
+                        val targets = sources.value
+                        val batch = searchAllAnimeSources(targets, state.query, searchNextPages)
+                        if (epoch != listEpoch) return@launch
+                        searchNextPages = batch.nextPages
+                        batch.failures.forEach { (key, error) ->
+                            PluginLog.w("影视", "全源搜索中「" + key + "」失败，已保留其他源结果", error)
+                        }
+                        if (batch.failures.size == targets.size) {
+                            error("所有影视源搜索失败：" + batch.failures.values.first().message)
+                        }
+                        batch.asPage()
+                    }
                     // 分类页用本地规则：从站点「全部」流取数，再按我们自己的分类筛
                     else -> loadLocalCategoryPage(state.categoryId, targetPage)
                 }

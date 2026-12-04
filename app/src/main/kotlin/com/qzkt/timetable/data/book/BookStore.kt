@@ -34,6 +34,8 @@ private data class BookStoreData(
     val readerTheme: String = "PAPER",
     /** 正文字体：true = 衬线（宋体），false = 无衬线。 */
     val readerSerif: Boolean = true,
+    /** 翻页方式名（PageMode.name）：SCROLL / SLIDE / COVER / NONE。 */
+    val readerPageMode: String = "SCROLL",
 )
 
 /** 书架上的一本书：kind = local（txt 文件）或 online（在线书源）。 */
@@ -249,6 +251,19 @@ class BookStore(private val context: Context) {
             prefs[booksKey] = json.encodeToString(
                 BookStoreData.serializer(),
                 existing.copy(readerSerif = serif),
+            )
+        }
+    }
+
+    /** 翻页方式名（PageMode.name）。 */
+    val readerPageMode: Flow<String> = data.map { it.readerPageMode }
+
+    suspend fun setReaderPageMode(mode: String) {
+        context.bookDataStore.edit { prefs ->
+            val existing = decode(prefs[booksKey])
+            prefs[booksKey] = json.encodeToString(
+                BookStoreData.serializer(),
+                existing.copy(readerPageMode = mode),
             )
         }
     }

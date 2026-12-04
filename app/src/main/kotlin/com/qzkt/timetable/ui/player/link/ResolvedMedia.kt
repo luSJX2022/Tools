@@ -32,6 +32,49 @@ data class ResolvedMedia(
     val musicUrl: String? = null,
     /** 背景音乐名（[musicUrl] 为空时无意义）。 */
     val musicTitle: String? = null,
+    /**
+     * 可选的清晰度档位（B站按 qn、抖音按 bit_rate）。只有一档或拿不到分档时为空，
+     * 界面就不显示清晰度选择器。[url] 对应当前选中的那一档（见 [qualityKey]）。
+     */
+    val qualities: List<MediaQuality> = emptyList(),
+    /** 当前选中的档位标识（[MediaQuality.key]）；没有分档时为 null。 */
+    val qualityKey: String? = null,
+    /**
+     * DASH 视频流地址。非空时播放器把它和 [audioUrl] 合并播放（B站高清靠这条路，
+     * MP4 直链拿不到 1080P+ / 4K）；[url] 这时只是兜底地址。
+     */
+    val videoUrl: String? = null,
+    /** DASH 音频流地址，与 [videoUrl] 成对出现。 */
+    val audioUrl: String? = null,
+    /**
+     * 这部作品的**全部可播条目**（B站分P / 番剧剧集）。
+     *
+     * 播放页的「选集」用它 —— 以前只有从影视页进来才带集列表，
+     * 从「链接解析」进来的 B 站视频拿不到分P，播放页就没有选集按钮。
+     *
+     * 为空表示这是一条独立的视频（或解析结果里没有多集信息），不显示选集。
+     */
+    val parts: List<MediaPart> = emptyList(),
+    /** 当前播的是 [parts] 里的第几个（0 起）。 */
+    val partIndex: Int = 0,
+)
+
+/**
+ * 一条可播条目：B站的一个分P，或番剧的一集。
+ *
+ * [resolvedUrl] 非空表示这一条已经拿到直链（切换时直接用，不再请求接口）；
+ * 为空表示要带 [page] 重新解析（B站分P需要 cid，番剧需要 epId）。
+ */
+data class MediaPart(
+    val label: String,
+    /** B站分P序号（1 起）；番剧用 0。重新解析时作为 page 参数。 */
+    val page: Int = 0,
+    /** 已解析好的直链；没有就是 null。 */
+    val resolvedUrl: String? = null,
+    /** 这一集的 DASH 视频流（有就复用，省一次接口）。 */
+    val videoUrl: String? = null,
+    /** 这一集的 DASH 音频流。 */
+    val audioUrl: String? = null,
 )
 
 /**

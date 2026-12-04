@@ -21,12 +21,16 @@ class BilibiliResolverTest {
     private lateinit var base: String
     private val seenHeaders = CopyOnWriteArrayList<String>()
     private val seenPaths = CopyOnWriteArrayList<String>()
+    private val seenUris = CopyOnWriteArrayList<String>()
 
     /** 让 playurl 回多条 durl（长视频被切段）或者只回 dash。 */
     private var playUrlMode = "single"
 
     /** 动态详情接口回哪种内容：draw（图文）/ article（转发专栏）/ empty（纯文字）。 */
     private var opusMode = "draw"
+
+    /** 是否让 playurl 的 DASH 请求回 dash 数据（默认关，老用例仍走 MP4 直链）。 */
+    private var dashMode = false
 
     /** 让 view 接口回一页 HTML —— 风控 / 需要验证时真机上就是这个表现。 */
     private var htmlInsteadOfJson = false
@@ -100,6 +104,154 @@ class BilibiliResolverTest {
         resolver().resolve(MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"))
         assertTrue(seenPaths.contains("/x/frontend/finger/spi"))
         assertTrue(seenHeaders.any { it.startsWith("Cookie", ignoreCase = true) && it.contains("buvid3=SPI3") })
+    }
+
+    @Test
+    fun `带账号Cookie时按1080P申请画质`() = runBlocking {
+        playUrlMode = "hd"
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"),
+            userHeaders = mapOf("Cookie" to "SESSDATA=test%2C123"),
+        )
+        assertEquals("测试视频 · P1 开头 · 1080P", media.title)
+        assertTrue(seenUris.any { it.startsWith("/x/player/playurl") && it.contains("qn=80") })
+    }
+
+    @Test
+    fun `未登录时明确按720P申请`() = runBlocking {
+        resolver().resolve(MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"))
+        assertTrue(seenUris.any { it.startsWith("/x/player/playurl") && it.contains("qn=64") })
+    }
+
+    /** 解析结果要带出接口给的可选档位，当前档有地址、其余档留空等用户点的时候现换。 */
+    @Test
+    fun `解析结果带出可选清晰度档位`() = runBlocking {
+        val media = resolver().resolve(MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"))
+        assertEquals(listOf("qn80", "qn64", "qn32", "qn16"), media.qualities.map { it.key })
+        assertEquals(listOf("1080P", "720P", "480P", "360P"), media.qualities.map { it.label })
+        assertEquals("qn64", media.qualityKey)
+        // 当前这一档（未登录 720P）地址在手，别的档要再问接口
+        assertEquals("$base/media/video.mp4", media.qualities.first { it.key == "qn64" }.url)
+        assertEquals("", media.qualities.first { it.key == "qn80" }.url)
+        // 未登录时 1080P 要标明前提
+        assertEquals("需登录", media.qualities.first { it.key == "qn80" }.note)
+        assertNull(media.qualities.first { it.key == "qn64" }.note)
+    }
+
+    /** 用户选了某一档就按那个 qn 去要，不再固定 720P / 1080P。 */
+    @Test
+    fun `指定清晰度时按对应qn申请`() = runBlocking {
+        playUrlMode = "hd"
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"),
+            quality = 80,
+        )
+        assertTrue(seenUris.any { it.startsWith("/x/player/playurl") && it.contains("qn=80") })
+        assertEquals("qn80", media.qualityKey)
+        assertEquals("$base/media/video.mp4", media.qualities.first { it.key == "qn80" }.url)
+    }
+
+    /** 要的档位平台没给到时要说清楚，别让人以为选了就生效。 */
+    @Test
+    fun `要的清晰度没给到时提示实际档位`() = runBlocking {
+        // 未登录按 qn=80 要，假服务端只给 64
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"),
+            quality = 80,
+        )
+        assertEquals("qn64", media.qualityKey)
+        val warning = media.warning.orEmpty()
+        assertTrue(warning.contains("1080P"))
+        assertTrue(warning.contains("720P"))
+    }
+
+    /**
+     * 未指定档位时取最高画质（不是列表第一条），并且同一档位内优先 AVC。
+     *
+     * 这条是真机踩出来的：同档位 B站会同时给 hev1 和 avc1，选到 HEVC 在部分机型上
+     * 解不了，表现就是「播放失败：Source error」。
+     */
+    @Test
+    fun `未指定档位取最高画质且同档优先AVC`() = runBlocking {
+        dashMode = true
+        val media = resolver().resolve(MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"))
+
+        assertTrue("应走 DASH 拿到分离流", media.videoUrl != null && media.audioUrl != null)
+        // 列表里 80 才是最高画质，不能被 32 抢先
+        assertTrue("应取最高画质 1080P：" + media.videoUrl, media.videoUrl!!.endsWith("80-avc.mp4"))
+        // 音频挑码率最高的那条
+        assertTrue(media.audioUrl!!.endsWith("audio-hi.m4a"))
+        assertEquals(media.videoUrl, media.url)
+    }
+
+    /** 指定 480P 时必须命中同档里的 avc1 那条，而不是 hev1。 */
+    @Test
+    fun `指定档位时同档内优先AVC`() = runBlocking {
+        dashMode = true
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"),
+            quality = 32,
+        )
+        assertTrue("480P 档必须选 avc 那条：" + media.videoUrl, media.videoUrl!!.endsWith("32-avc.mp4"))
+        assertEquals("qn32", media.qualityKey)
+    }
+
+    /** 档位列表里同一画质不能出现两条（一条 avc 一条 hevc），否则换档会选到解不了的编码。 */
+    @Test
+    fun `清晰度列表同档只保留一条`() = runBlocking {
+        dashMode = true
+        val media = resolver().resolve(MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"))
+
+        assertEquals(listOf("qn80", "qn32"), media.qualities.map { it.key })
+        val q32 = media.qualities.first { it.key == "qn32" }
+        assertTrue("480P 档必须是 avc 地址：" + q32.url, q32.url.endsWith("32-avc.mp4"))
+    }
+
+    /** 指定 1080P 时直接拿到 1080P 的 DASH 流，不再被 MP4 直链的档位上限卡住。 */
+    @Test
+    fun `指定1080P时走DASH拿到高清流`() = runBlocking {
+        dashMode = true
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"),
+            quality = 80,
+        )
+        assertTrue("应拿到 1080P 视频流：" + media.videoUrl, media.videoUrl!!.endsWith("80-avc.mp4"))
+        assertEquals("qn80", media.qualityKey)
+        assertEquals("1080P", media.qualities.first { it.key == "qn80" }.label)
+    }
+
+    /** 档位是权益上限，片源不够高时标签要带上真实高度，和播放界面的显示对得上。 */
+    @Test
+    fun `真实分辨率低于档位名义值时标签注明原片高度`() = runBlocking {
+        dashMode = true
+        dashSourceHeight = 804
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"),
+            quality = 80,
+        )
+        assertEquals("1080P · 原片804", media.qualities.first { it.key == "qn80" }.label)
+        assertEquals("480P", media.qualities.first { it.key == "qn32" }.label)
+    }
+
+    /** 接口没给真实高度时按名义档位显示，不瞎标。 */
+    @Test
+    fun `接口没给真实高度时按名义档位显示`() = runBlocking {
+        dashMode = true
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"),
+            quality = 80,
+        )
+        assertEquals("1080P", media.qualities.first { it.key == "qn80" }.label)
+    }
+
+    /** DASH 拿不到时要静默退回 MP4 直链，不能整个解析失败。 */
+    @Test
+    fun `DASH不可用时退回MP4直链`() = runBlocking {
+        dashMode = false   // DASH 请求也走 playUrlBody（其中没有 dash 段）
+        val media = resolver().resolve(MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7", bvid = "BV1GJ411x7h7"))
+
+        assertNull("没有 DASH 时不该带分离流", media.videoUrl)
+        assertEquals("$base/media/video.mp4", media.url)
     }
 
     @Test
@@ -216,6 +368,7 @@ class BilibiliResolverTest {
 
     private fun handle(exchange: HttpExchange) {
         seenPaths += exchange.requestURI.path
+        seenUris += exchange.requestURI.toString()
         exchange.requestHeaders.forEach { (name, values) -> values.forEach { seenHeaders += name + ": " + it } }
         when (exchange.requestURI.path) {
             // 首页：B站在这里种 buvid3
@@ -241,7 +394,14 @@ class BilibiliResolverTest {
                     )
                 }
             }
-            "/x/player/playurl" -> json(exchange, playUrlBody())
+            "/x/player/playurl" -> {
+                // fnval=16 是 DASH 请求，其余仍按 MP4 直链返回
+                if (exchange.requestURI.query.orEmpty().contains("fnval=16") && dashMode) {
+                    json(exchange, dashBody())
+                } else {
+                    json(exchange, playUrlBody())
+                }
+            }
             "/x/polymer/web-dynamic/v1/detail" -> json(exchange, dynamicBody())
             "/x/article/view" -> json(
                 exchange,
@@ -259,11 +419,36 @@ class BilibiliResolverTest {
         }
     }
 
+    /**
+     * DASH 返回：同一档位（id=32）同时给 hev1 和 avc1 两条，模拟真实的编码重复情况。
+     * 高阶档 80 只给 avc1。[dashSourceHeight] 非 0 时把它注入成各档的真实高度
+     * （模拟「1080P 档位但片源只有 804 高」）。
+     */
+    private var dashSourceHeight = 0
+
+    private fun dashBody(): String {
+        val h = if (dashSourceHeight > 0) """"height":$dashSourceHeight,""" else ""
+        val v = listOf(
+            """{"id":32,$h"codecs":"hev1.1.6.L120.90","bandwidth":900000,"baseUrl":"$base/media/32-hevc.mp4"}""",
+            """{"id":32,$h"codecs":"avc1.64001F","bandwidth":786766,"baseUrl":"$base/media/32-avc.mp4"}""",
+            """{"id":80,$h"codecs":"avc1.640028","bandwidth":2000000,"baseUrl":"$base/media/80-avc.mp4"}""",
+        ).joinToString(",")
+        val a = """{"id":30280,"codecs":"mp4a.40.2","bandwidth":192000,"baseUrl":"$base/media/audio-hi.m4a"},""" +
+            """{"id":30216,"codecs":"mp4a.40.5","bandwidth":64000,"baseUrl":"$base/media/audio-lo.m4a"}"""
+        return """{"code":0,"message":"0","data":{"quality":32,"accept_quality":[80,32],""" +
+            """"accept_description":["高清 1080P","清晰 480P"],"dash":{"duration":100,"video":[$v],"audio":[$a]}}}"""
+    }
+
     private fun playUrlBody(): String = when (playUrlMode) {
         "segments" -> """{"code":0,"message":"0","data":{"quality":64,"durl":[""" +
             """{"order":1,"url":"$base/media/video-1.mp4"},{"order":2,"url":"$base/media/video-2.mp4"}]}}"""
         "dash" -> """{"code":0,"message":"0","data":{"quality":80,"dash":{"video":[{"id":80}]}}}"""
-        else -> """{"code":0,"message":"0","data":{"quality":64,"durl":[{"order":1,"url":"$base/media/video.mp4"}]}}"""
+        "hd" -> """{"code":0,"message":"0","data":{"quality":80,"accept_quality":[80,64,32,16],""" +
+            """"accept_description":["高清 1080P","高清 720P","清晰 480P","流畅 360P"],""" +
+            """"durl":[{"order":1,"url":"$base/media/video.mp4"}]}}"""
+        else -> """{"code":0,"message":"0","data":{"quality":64,"accept_quality":[80,64,32,16],""" +
+            """"accept_description":["高清 1080P","高清 720P","清晰 480P","流畅 360P"],""" +
+            """"durl":[{"order":1,"url":"$base/media/video.mp4"}]}}"""
     }
 
     private fun dynamicBody(): String = when (opusMode) {

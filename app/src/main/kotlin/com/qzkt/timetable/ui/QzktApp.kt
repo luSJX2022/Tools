@@ -56,7 +56,13 @@ import com.qzkt.timetable.ui.anime.AnimeViewModel
 import com.qzkt.timetable.ui.debug.DebugScreen
 import com.qzkt.timetable.ui.grid.TimetableScreen
 import com.qzkt.timetable.ui.player.PlayerScreen
+import com.qzkt.timetable.ui.player.ResolveBatchScreen
+import com.qzkt.timetable.ui.player.ResolveLoginScreen
 import com.qzkt.timetable.ui.player.ResolveScreen
+import com.qzkt.timetable.ui.player.ResolveSettingsScreen
+import com.qzkt.timetable.ui.player.ResolveTab
+import com.qzkt.timetable.ui.player.ResolveTasksScreen
+import com.qzkt.timetable.ui.player.link.MediaPlatform
 import com.qzkt.timetable.ui.tools.ParcelPickupScreen
 import com.qzkt.timetable.ui.tools.KeyCheckScreen
 import com.qzkt.timetable.ui.tools.RiziScreen
@@ -91,6 +97,13 @@ private object Routes {
     const val ANIME = "anime"
     /** 链接解析：B站 / 抖音分享链接换真实地址后交给播放器。 */
     const val RESOLVE = "resolve"
+    /** 链接解析模块的底栏页签：批量解析 / 收藏 / 下载任务 / 模块设置，都是模块内独立页面。 */
+    const val RESOLVE_BATCH = "resolve_batch"
+    const val RESOLVE_COLLECTION = "resolve_collection"
+    const val RESOLVE_TASKS = "resolve_tasks"
+    const val RESOLVE_SETTINGS = "resolve_settings"
+    /** 参数是平台（BILIBILI / DOUYIN）：应用内网页登录拿账号 Cookie。 */
+    const val RESOLVE_LOGIN = "resolve_login/{platform}"
     /** 图书：本地 TXT 书架。 */
     const val BOOK = "book"
     /** 参数是书籍 id。 */
@@ -209,7 +222,11 @@ fun QzktApp(
             currentRoute == Routes.SETUP ||
             currentRoute == Routes.WEB -> "academic"
         currentRoute == Routes.BOOK || currentRoute?.startsWith("book_read/") == true -> "book"
-        currentRoute == Routes.RESOLVE -> "resolve"
+        currentRoute == Routes.RESOLVE ||
+            currentRoute == Routes.RESOLVE_BATCH ||
+            currentRoute == Routes.RESOLVE_TASKS ||
+            currentRoute == Routes.RESOLVE_SETTINGS ||
+            currentRoute?.startsWith("resolve_login/") == true -> "resolve"
         currentRoute == Routes.ANIME || currentRoute?.startsWith("anime_detail/") == true -> "anime"
         currentRoute == Routes.CIDAREN -> "cidaren"
         currentRoute == Routes.YXY -> "yxy"
@@ -462,6 +479,29 @@ fun QzktApp(
                     )
                 }
 
+                // 链接解析模块的底栏页签切换：首页=解析页本身，设置=模块自己的设置，
+                // 和全局工具页 / 全局设置页无关。回到解析页时弹掉叠在上面的页签，
+                // 免得返回键在四个页签里绕圈。
+                fun navigateResolveTab(tab: ResolveTab) {
+                    when (tab) {
+                        ResolveTab.HOME -> navController.popBackStack(Routes.RESOLVE, inclusive = false)
+                        ResolveTab.BATCH -> navController.navigate(Routes.RESOLVE_BATCH) { launchSingleTop = true }
+                        ResolveTab.COLLECTION -> navController.navigate(Routes.RESOLVE_COLLECTION) { launchSingleTop = true }
+                        ResolveTab.TASKS -> navController.navigate(Routes.RESOLVE_TASKS) { launchSingleTop = true }
+                        ResolveTab.SETTINGS -> navController.navigate(Routes.RESOLVE_SETTINGS) { launchSingleTop = true }
+                    }
+                }
+
+                // 页签页（批量 / 任务 / 设置）的返回与其他工具统一：教务 / 取快递的子页签
+                // 都是页内状态，返回一律退出整个工具回工具页。解析模块的页签是独立路由，
+                // 这里把返回按钮和系统返回键都接到「退出整个模块」，不在页签间绕圈。
+                // 登录页是设置里打开的子页面（不是页签），返回仍回设置页，保持默认弹栈。
+                fun exitResolveModule() {
+                    if (!navController.popBackStack(Routes.RESOLVE, inclusive = true)) {
+                        navController.popBackStack()
+                    }
+                }
+
                 composable(Routes.RESOLVE) {
                     ResolveScreen(
                         onBack = { navController.popBackStack() },
@@ -469,6 +509,59 @@ fun QzktApp(
                             animeViewModel.playResolved(request)
                             navController.navigate(Routes.PLAYER)
                         },
+                        onSelectTab = ::navigateResolveTab,
+                    )
+                }
+
+                composable(Routes.RESOLVE_BATCH) {
+                    ResolveBatchScreen(
+                        onBack = ::exitResolveModule,
+                        onPlay = { request ->
+                            animeViewModel.playResolved(request)
+                            navController.navigate(Routes.PLAYER)
+                        },
+                        onSelectTab = ::navigateResolveTab,
+                    )
+                }
+
+                composable(Routes.RESOLVE_TASKS) {
+                    ResolveTasksScreen(
+                        onBack = ::exitResolveModule,
+                        onSelectTab = ::navigateResolveTab,
+                    )
+                }
+
+                // B站登录后的收藏夹 / 追番追剧，点条目直接解析播放
+                composable(Routes.RESOLVE_COLLECTION) {
+                    com.qzkt.timetable.ui.player.ResolveCollectionScreen(
+                        onBack = ::exitResolveModule,
+                        onSelectTab = ::navigateResolveTab,
+                        onPlay = { request ->
+                            animeViewModel.playResolved(request)
+                            navController.navigate(Routes.PLAYER)
+                        },
+                    )
+                }
+
+                composable(Routes.RESOLVE_SETTINGS) {
+                    ResolveSettingsScreen(
+                        onBack = ::exitResolveModule,
+                        onSelectTab = ::navigateResolveTab,
+                        onOpenWebLogin = { platform ->
+                            navController.navigate("resolve_login/${platform.name}")
+                        },
+                    )
+                }
+
+                composable(Routes.RESOLVE_LOGIN) { entry ->
+                    val platform = runCatching {
+                        MediaPlatform.valueOf(entry.arguments?.getString("platform").orEmpty())
+                    }.getOrDefault(MediaPlatform.BILIBILI)
+                    ResolveLoginScreen(
+                        platform = platform,
+                        onBack = { navController.popBackStack() },
+                        // 账号已存好，回设置页就能看到
+                        onSaved = { navController.popBackStack() },
                     )
                 }
 

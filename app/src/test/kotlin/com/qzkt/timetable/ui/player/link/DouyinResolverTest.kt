@@ -49,6 +49,54 @@ class DouyinResolverTest {
         musicApiBase = base,
     )
 
+    /** 分享页给 bit_rate 时要把各档都列出来，地址一律去水印。 */
+    @Test
+    fun `多码率作品列出各档清晰度`() {
+        val json = """{"desc":"多档作品","video":{""" +
+            """"play_addr":{"url_list":["https://cdn.example.com/playwm/?video_id=v1&ratio=720p"]},""" +
+            """"bit_rate":[""" +
+            """{"gear_name":"adapt_low_540_0","bit_rate":800000,"height":540,""" +
+            """"play_addr":{"url_list":["https://cdn.example.com/playwm/?video_id=v1&ratio=540p"],"data_size":2048}},""" +
+            """{"gear_name":"normal_1080_0","bit_rate":2500000,"height":1080,""" +
+            """"play_addr":{"url_list":["https://cdn.example.com/playwm/?video_id=v1&ratio=1080p"],"data_size":8192}}""" +
+            """]}}"""
+        val item = itemOf(org.json.JSONObject(json))!!
+        assertEquals(listOf("1080P", "540P"), item.qualities.map { it.label })
+        assertEquals(listOf(1080, 540), item.qualities.map { it.height })
+        // 各档都要去水印（playwm → play）
+        assertTrue(item.qualities.all { it.url.contains("/play/") && !it.url.contains("/playwm/") })
+        assertEquals(8192L, item.qualities.first().size)
+    }
+
+    /** 没有 bit_rate 时不瞎造档位，界面就不显示选择器。 */
+    @Test
+    fun `没有多码率时清晰度列表为空`() {
+        val json = """{"desc":"单档作品","video":{"play_addr":{"url_list":["https://cdn.example.com/x.mp4"]}}}"""
+        val item = itemOf(org.json.JSONObject(json))!!
+        assertTrue(item.qualities.isEmpty())
+    }
+
+    /** 选中的档要真的换掉播放地址和请求头。 */
+    @Test
+    fun `换清晰度时改用那一档的地址`() {
+        val low = MediaQuality("dy1", "540P", "https://cdn.example.com/low.mp4", mapOf("User-Agent" to "ua"))
+        val high = MediaQuality("dy0", "1080P", "https://cdn.example.com/high.mp4", mapOf("User-Agent" to "ua"))
+        val media = ResolvedMedia(
+            url = low.url,
+            title = "作品",
+            headers = low.headers,
+            platform = MediaPlatform.DOUYIN,
+            qualities = listOf(high, low),
+            qualityKey = low.key,
+        )
+        val switched = media.withQuality("dy0")
+        assertEquals(high.url, switched.url)
+        assertEquals("dy0", switched.qualityKey)
+        // 不认识的档位 / 地址没拿到手时原样返回，不能把直链清空
+        assertEquals(media, media.withQuality("不存在"))
+        assertEquals(media, media.withQuality(null))
+    }
+
     @Test
     fun `先换到 ttwid 再抓分享页`() = runBlocking {
         resolver().resolve(MediaLink.Douyin(url = "$base/s/xyz"))

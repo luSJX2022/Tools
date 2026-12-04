@@ -51,6 +51,10 @@ class BookViewModel(private val store: BookStore) : ViewModel() {
     private val _serif = MutableStateFlow(true)
     val serif: StateFlow<Boolean> = _serif
 
+    /** 翻页方式（上下滚动 / 平移 / 覆盖 / 无动画）。 */
+    private val _pageMode = MutableStateFlow(PageMode.SCROLL)
+    val pageMode: StateFlow<PageMode> = _pageMode
+
     /** 在线书源 key（设置页可切换）。 */
     private val _sourceKey = MutableStateFlow("gutenberg-zh")
     val sourceKey: StateFlow<String> = _sourceKey
@@ -127,6 +131,9 @@ class BookViewModel(private val store: BookStore) : ViewModel() {
             store.readerTheme.collect { _theme.value = ReaderTheme.ofName(it) }
         }
         viewModelScope.launch { store.readerSerif.collect { _serif.value = it } }
+        viewModelScope.launch {
+            store.readerPageMode.collect { _pageMode.value = PageMode.ofName(it) }
+        }
         viewModelScope.launch { store.customSources.collect { _customSources.value = it } }
         // 持久化的书源选择要真的生效（否则重启后总用硬编码的那个）
         viewModelScope.launch {
@@ -191,6 +198,10 @@ class BookViewModel(private val store: BookStore) : ViewModel() {
 
     fun setSerif(serif: Boolean) {
         viewModelScope.launch { store.setReaderSerif(serif) }
+    }
+
+    fun setPageMode(mode: PageMode) {
+        viewModelScope.launch { store.setReaderPageMode(mode.name) }
     }
 
     fun setNight(night: Boolean) {
