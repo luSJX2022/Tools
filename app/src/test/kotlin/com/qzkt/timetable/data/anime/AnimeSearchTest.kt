@@ -92,4 +92,56 @@ class AnimeSearchTest {
         override suspend fun search(keyword: String, page: Int): AnimePage = onSearch(keyword, page)
         override suspend fun detail(id: String): AnimeDetail = error("未使用")
     }
+
+    /* ---------------- 按源分组：搜索页左侧源列要用 ---------------- */
+
+    @Test
+    fun `搜索按源分组且每组保留自己的条数`() = runTest {
+        val a = FakeSource("first") { _, _ -> AnimePage(1, 1, listOf(item("first", "1"), item("first", "2"))) }
+        val b = FakeSource("second") { _, _ -> AnimePage(1, 1, listOf(item("second", "1"))) }
+
+        val batch = searchAllAnimeSources(listOf(a, b), "测试")
+
+        // 两组，顺序跟传入的源一致
+        assertEquals(listOf("first", "second"), batch.grouped.map { it.key })
+        // 各组条数
+        assertEquals(2, batch.grouped[0].total)
+        assertEquals(1, batch.grouped[1].total)
+        // 分组内的条目确实属于该源
+        assertTrue(batch.grouped[0].items.all { it.source == "first" })
+        assertTrue(batch.grouped[1].items.all { it.source == "second" })
+        // 分组带源名（界面上要显示的是源名而不是 key）
+        assertEquals("first", batch.grouped[0].name)
+    }
+
+    @Test
+    fun `没有结果的源不出现在分组里`() = runTest {
+        val withData = FakeSource("first") { _, _ -> AnimePage(1, 1, listOf(item("first", "1"))) }
+        val empty = FakeSource("second") { _, _ -> AnimePage(1, 1, emptyList()) }
+
+        val batch = searchAllAnimeSources(listOf(withData, empty), "测试")
+
+        assertEquals(listOf("first"), batch.grouped.map { it.key })
+    }
+
+    @Test
+    fun `搜索失败不影响其它源的分组`() = runTest {
+        val failed = FakeSource("broken") { _, _ -> throw IOException("连不上") }
+        val healthy = FakeSource("ok") { _, _ -> AnimePage(1, 1, listOf(item("ok", "1"))) }
+
+        val batch = searchAllAnimeSources(listOf(failed, healthy), "测试")
+
+        assertEquals(listOf("ok"), batch.grouped.map { it.key })
+        assertEquals(1, batch.grouped[0].total)
+        assertTrue(batch.failures.containsKey("broken"))
+    }
+
+    @Test
+    fun `分组内也按源和id去重`() = runTest {
+        val dup = FakeSource("dup") { _, _ ->
+            AnimePage(1, 1, listOf(item("dup", "1"), item("dup", "1"), item("dup", "2")))
+        }
+        val batch = searchAllAnimeSources(listOf(dup), "测试")
+        assertEquals(2, batch.grouped[0].total)
+    }
 }

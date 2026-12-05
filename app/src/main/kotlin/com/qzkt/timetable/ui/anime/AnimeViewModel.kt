@@ -1,5 +1,6 @@
 package com.qzkt.timetable.ui.anime
 
+import com.qzkt.timetable.data.anime.AnimeSearchGroup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -38,12 +39,20 @@ data class AnimeListState(
     val page: Int = 0,
     val totalPages: Int = 1,
     val items: List<AnimeItem> = emptyList(),
+    /**
+     * 搜索模式下按源分组的结果（左侧源列 + 右侧网格要用）。
+     * 分类 / 收藏模式下为空。
+     */
+    val searchGroups: List<AnimeSearchGroup> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
 ) {
     enum class Mode { CATEGORY, SEARCH, FAVORITES }
 
     val hasMore: Boolean get() = error != null || page in 1 until totalPages
+
+    /** 搜索命中的总条数（各源之和）——标题上的「N 条结果」用。 */
+    val searchTotal: Int get() = searchGroups.sumOf { it.total }
 }
 
 /** 详情页状态。 */
@@ -112,6 +121,9 @@ class AnimeViewModel(private val store: AnimeStore) : ViewModel() {
     val disabledSources: StateFlow<Set<String>> = _disabledKeys
     val filterAiContent: StateFlow<Boolean> = store.filterAiContent
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** 搜索分组结果：在 loadPage 的 SEARCH 分支里算好，onSuccess 写进 state。 */
+    private var latestSearchGroups: List<AnimeSearchGroup> = emptyList()
 
     private val _list = MutableStateFlow(AnimeListState())
     val list: StateFlow<AnimeListState> = _list
@@ -322,6 +334,13 @@ class AnimeViewModel(private val store: AnimeStore) : ViewModel() {
                         val batch = searchAllAnimeSources(targets, state.query, searchNextPages)
                         if (epoch != listEpoch) return@launch
                         searchNextPages = batch.nextPages
+                        // 分组结果要带出 when 分支（onSuccess 只拿到 AnimePage）
+                        if (reset) {
+                            latestSearchGroups = batch.grouped
+                        } else {
+                            // 翻页时合并：同一个源的新条目接在后面，别把已有的挤掉
+                            latestSearchGroups = mergeSearchGroups(latestSearchGroups, batch.grouped)
+                        }
                         batch.failures.forEach { (key, error) ->
                             PluginLog.w("影视", "全源搜索中「" + key + "」失败，已保留其他源结果", error)
                         }
@@ -345,6 +364,8 @@ class AnimeViewModel(private val store: AnimeStore) : ViewModel() {
                         } else {
                             AnimeItemList.merge(it.items, page.items)
                         },
+                        // 搜索模式下带上按源分组的结果；其它模式清空
+                        searchGroups = if (it.mode == AnimeListState.Mode.SEARCH) latestSearchGroups else emptyList(),
                         loading = false,
                     )
                 }
@@ -538,4 +559,24 @@ internal fun normalizeCustomSourceUrl(input: String): String? {
     val host = s.removePrefix("https://").removePrefix("http://").substringBefore('/')
     if (host.isEmpty() || !host.contains('.')) return null
     return s
+
+}
+
+/** 翻页时把新一批分组并进已有分组：同源合并去重，新源追加在后面。 */
+private fun mergeSearchGroups(
+    existing: List<AnimeSearchGroup>,
+    incoming: List<AnimeSearchGroup>,
+): List<AnimeSearchGroup> {
+    if (incoming.isEmpty()) return existing
+    val merged = existing.toMutableList()
+    incoming.forEach { group ->
+        val at = merged.indexOfFirst { it.key == group.key }
+        if (at >= 0) {
+            val old = merged[at]
+            merged[at] = old.copy(items = AnimeItemList.merge(old.items, group.items))
+        } else {
+            merged += group
+        }
+    }
+    return merged
 }

@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.style.TextAlign
+import com.qzkt.timetable.data.anime.AnimeSearchGroup
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -537,6 +540,9 @@ private fun FilterTab(
     filterAiContent: Boolean,
     onOpenDetail: (id: String) -> Unit,
 ) {
+    // 搜索时选中的源（null = 全部混排）。换了关键词就重置，否则会停留在上个词才有的源上。
+    var selectedSource by rememberSaveable(listState.query) { mutableStateOf<String?>(null) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = queryInput,
@@ -629,6 +635,8 @@ private fun FilterTab(
                 viewModel.openDetail(item.id, item.source)
                 onOpenDetail(item.id)
             },
+            selectedSourceKey = selectedSource,
+            onSelectSource = { selectedSource = it },
         )
     }
 }
@@ -1133,16 +1141,116 @@ private fun SettingActionRow(
     }
 }
 
+/**
+ * 搜索页左侧的源列：每行「源名 / 条数」，选中项高亮。
+ *
+ * 第一行「全部源」把各源结果混排（默认），其余每行只看该源的结果 ——
+ * 同一部剧常有好几个源都有，分开看才能挑画质/集数最合适的那个。
+ */
+@Composable
+private fun SearchSourceRail(
+    groups: List<AnimeSearchGroup>,
+    total: Int,
+    selectedKey: String?,
+    onSelect: (String?) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier
+            .width(96.dp)
+            .fillMaxHeight()
+            .padding(start = PagePadding, end = 4.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "rail_all") {
+            SourceRailChip(
+                name = "全部",
+                count = total,
+                selected = selectedKey == null,
+                onClick = { onSelect(null) },
+            )
+        }
+        items(groups, key = { it.key }) { group ->
+            SourceRailChip(
+                name = group.name,
+                count = group.total,
+                selected = selectedKey == group.key,
+                onClick = { onSelect(group.key) },
+            )
+        }
+    }
+}
+
+/** 源列里的一格：圆角卡片，选中时主色描边 + 高亮。 */
+@Composable
+private fun SourceRailChip(
+    name: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            )
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                shape = shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = count.toString() + " 条",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun BrowseGrid(
     listState: AnimeListState,
     viewModel: AnimeViewModel,
     filterAiContent: Boolean,
     onOpenDetail: (AnimeItem) -> Unit,
+    /** 搜索模式下选中了哪个源（null = 看全部源混排）。 */
+    selectedSourceKey: String? = null,
+    onSelectSource: (String?) -> Unit = {},
 ) {
     val gridState = rememberLazyGridState()
-    val visibleItems = remember(listState.items, filterAiContent) {
-        AnimeContentFilter.visible(listState.items, filterAiContent)
+    val isSearch = listState.mode == AnimeListState.Mode.SEARCH && listState.searchGroups.isNotEmpty()
+    // 搜索时只看选中源的那一批；没选就还是全部混排
+    val sourceItems = remember(listState.items, listState.searchGroups, selectedSourceKey, isSearch) {
+        if (!isSearch) {
+            listState.items
+        } else if (selectedSourceKey == null) {
+            listState.items
+        } else {
+            listState.searchGroups.firstOrNull { it.key == selectedSourceKey }?.items.orEmpty()
+        }
+    }
+    val visibleItems = remember(sourceItems, filterAiContent) {
+        AnimeContentFilter.visible(sourceItems, filterAiContent)
     }
 
     // 滑到底部附近自动翻下一页；从 StateFlow 里现读状态，避免闭包拿到旧值
@@ -1158,6 +1266,35 @@ private fun BrowseGrid(
             }
     }
 
+    // 搜索模式：左侧竖排各源（带条数）+ 右侧网格，和主流影视 App 一致；
+    // 分类 / 收藏模式维持原来的整宽网格。
+    if (isSearch) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            SearchSourceRail(
+                groups = listState.searchGroups,
+                total = listState.searchTotal,
+                selectedKey = selectedSourceKey,
+                onSelect = onSelectSource,
+            )
+            Box(modifier = Modifier.weight(1f)) {
+                BrowseGridContent(listState, visibleItems, gridState, viewModel, filterAiContent, onOpenDetail)
+            }
+        }
+    } else {
+        BrowseGridContent(listState, visibleItems, gridState, viewModel, filterAiContent, onOpenDetail)
+    }
+}
+
+/** 网格本体（含空态 / 错误态 / 触底加载条）。搜索与分类共用，只是外层容器不同。 */
+@Composable
+private fun BrowseGridContent(
+    listState: AnimeListState,
+    visibleItems: List<AnimeItem>,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    viewModel: AnimeViewModel,
+    filterAiContent: Boolean,
+    onOpenDetail: (AnimeItem) -> Unit,
+) {
     when {
         visibleItems.isEmpty() && listState.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()

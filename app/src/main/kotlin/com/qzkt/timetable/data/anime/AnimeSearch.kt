@@ -12,8 +12,30 @@ internal data class AnimeSearchBatch(
     val items: List<AnimeItem>,
     val nextPages: Map<String, Int>,
     val failures: Map<String, Throwable>,
+    /**
+     * 按源分组的结果（保持传入源的顺序）。
+     *
+     * 搜索页要「左侧列出各源和条数、右侧显示选中源的结果」（参考主流影视 App 的做法），
+     * 只把 [items] 混在一起是分不出源的。[grouped] 与 [items] 是同一批数据，
+     * 前者保留归属，后者用于「全部源」混排视图。
+     */
+    val grouped: List<AnimeSearchGroup> = emptyList(),
 ) {
     val hasMore: Boolean get() = nextPages.values.any { it > 0 }
+}
+
+/**
+ * 某个源的搜索结果。
+ *
+ * [key] 是源 key（bfzy / qiyou …），[name] 是给人看的源名（暴风资源 / 奇优）。
+ * [total] 是这个源本次返回的条数（不是全站总数，源站接口只给本页条数）。
+ */
+data class AnimeSearchGroup(
+    val key: String,
+    val name: String,
+    val items: List<AnimeItem>,
+) {
+    val total: Int get() = items.size
 }
 
 /** 转成列表状态使用的分页模型；有待重试或未翻完的源时保证还能继续加载。 */
@@ -67,12 +89,23 @@ internal suspend fun searchAllAnimeSources(
         result.sourceKey to if (page.page < page.totalPages) page.page + 1 else 0
     } + retryPages
 
+    // 按源分组时保持传入顺序，且用源自己的名字（不是 key）——界面上要给用户看
+    val grouped = sources.mapNotNull { source ->
+        val result = successes.firstOrNull { it.sourceKey == source.key } ?: return@mapNotNull null
+        AnimeSearchGroup(
+            key = source.key,
+            name = source.name,
+            items = AnimeItemList.distinct(result.page.items),
+        )
+    }.filter { it.items.isNotEmpty() }
+
     AnimeSearchBatch(
         page = successes.maxOfOrNull { it.page.page } ?: 0,
         totalPages = successes.maxOfOrNull { it.page.totalPages } ?: 1,
         items = AnimeItemList.distinct(successes.flatMap { it.page.items }),
         nextPages = upcomingPages,
         failures = failures.associate { it.sourceKey to it.error },
+        grouped = grouped,
     )
 }
 
