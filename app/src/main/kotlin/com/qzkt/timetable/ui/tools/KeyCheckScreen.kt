@@ -82,7 +82,14 @@ import kotlin.coroutines.suspendCoroutine
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun KeyCheckScreen(onBack: () -> Unit) {
+internal fun KeyCheckScreen(
+    onBack: () -> Unit,
+    /**
+     * 嵌进「密钥守护」的页签时不带自己的顶栏（外层已有）。
+     * 独立入口保持原样，避免影响工具页直接打开的老路径。
+     */
+    embedded: Boolean = false,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
@@ -157,204 +164,213 @@ internal fun KeyCheckScreen(onBack: () -> Unit) {
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("P2P 密钥验证器") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+    // 正文内容（嵌进守护页签时直接用，不带自己的顶栏）
+    val body: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                "完全离线处理 WireGuard 配置与密钥。私钥不会上传或保存；请勿把真实私钥发给他人。",
+                modifier = Modifier.padding(14.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+        OutlinedTextField(
+            value = input,
+            onValueChange = {
+                input = it
+                report = null
+                generated = null
+            },
+            label = { Text("密钥 / WireGuard 配置") },
+            placeholder = { Text("粘贴 .conf 配置或 Base64 密钥") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp),
+            minLines = 6,
+            maxLines = 12,
+            textStyle = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedTextField(
+            value = baseline,
+            onValueChange = {
+                baseline = it
+                report = null
+            },
+            label = { Text("已知指纹 / 对端公钥（可选）") },
+            placeholder = { Text("SHA-256 指纹（至少 8 位）或 Base64 公钥") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                enabled = !busy && input.isNotBlank(),
+                onClick = {
+                    report = KeyCheckEngine.analyze(input, baseline)
+                    status = "验证完成：所有处理均在本机进行"
+                    error = null
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Default.Security, contentDescription = null)
+                Text(" 验证")
+            }
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        scannerOpen = true
+                    } else {
+                        cameraPermission.launch(Manifest.permission.CAMERA)
                     }
                 },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Default.QrCodeScanner, contentDescription = null)
+                Text(" 扫码")
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                modifier = Modifier.fillMaxWidth(),
+            OutlinedButton(
+                enabled = !busy,
+                onClick = { imagePicker.launch(arrayOf("image/*")) },
+                modifier = Modifier.weight(1f),
             ) {
-                Text(
-                    "完全离线处理 WireGuard 配置与密钥。私钥不会上传或保存；请勿把真实私钥发给他人。",
-                    modifier = Modifier.padding(14.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-            OutlinedTextField(
-                value = input,
-                onValueChange = {
-                    input = it
-                    report = null
-                    generated = null
-                },
-                label = { Text("密钥 / WireGuard 配置") },
-                placeholder = { Text("粘贴 .conf 配置或 Base64 密钥") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp),
-                minLines = 6,
-                maxLines = 12,
-                textStyle = MaterialTheme.typography.bodySmall,
-            )
-            OutlinedTextField(
-                value = baseline,
-                onValueChange = {
-                    baseline = it
-                    report = null
-                },
-                label = { Text("已知指纹 / 对端公钥（可选）") },
-                placeholder = { Text("SHA-256 指纹（至少 8 位）或 Base64 公钥") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    enabled = !busy && input.isNotBlank(),
-                    onClick = {
-                        report = KeyCheckEngine.analyze(input, baseline)
-                        status = "验证完成：所有处理均在本机进行"
-                        error = null
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Default.Security, contentDescription = null)
-                    Text(" 验证")
-                }
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                            PackageManager.PERMISSION_GRANTED
-                        ) {
-                            scannerOpen = true
-                        } else {
-                            cameraPermission.launch(Manifest.permission.CAMERA)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = null)
-                    Text(" 扫码")
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = { imagePicker.launch(arrayOf("image/*")) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Default.Image, contentDescription = null)
-                    Text(" 选图")
-                }
-                OutlinedButton(
-                    enabled = !busy,
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            try {
-                                val keys = withContext(Dispatchers.Default) { KeyCheckEngine.generateKeys() }
-                                generated = keys
-                                input = ""
-                                report = null
-                                revealPrivateKey = false
-                                status = "已在本机生成密钥；私钥只在当前界面内存中暂存"
-                            } catch (e: Exception) {
-                                error = e.message ?: "生成密钥失败"
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("生成密钥")
-                }
-                OutlinedButton(
-                    enabled = input.isNotBlank() || baseline.isNotBlank() || generated != null,
-                    onClick = {
-                        input = ""
-                        baseline = ""
-                        generated = null
-                        report = null
-                        status = "已清空"
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("清空")
-                }
+                Icon(Icons.Default.Image, contentDescription = null)
+                Text(" 选图")
             }
             OutlinedButton(
                 enabled = !busy,
                 onClick = {
                     scope.launch {
                         busy = true
-                        error = null
                         try {
-                            val sampleKeys = withContext(Dispatchers.Default) {
-                                KeyCheckEngine.generateKeys() to KeyCheckEngine.generateKeys()
-                            }
-                            input = """
-                                [Interface]
-                                PrivateKey = ${sampleKeys.first.privateKey}
-
-                                [Peer]
-                                PublicKey = ${sampleKeys.second.publicKey}
-                                Endpoint = 203.0.113.42:51820
-                                AllowedIPs = 10.0.0.0/24
-                            """.trimIndent()
-                            generated = null
+                            val keys = withContext(Dispatchers.Default) { KeyCheckEngine.generateKeys() }
+                            generated = keys
+                            input = ""
                             report = null
-                            status = "已载入示例配置（使用临时随机密钥与文档保留地址，不会连接网络）"
+                            revealPrivateKey = false
+                            status = "已在本机生成密钥；私钥只在当前界面内存中暂存"
                         } catch (e: Exception) {
-                            error = e.message ?: "创建示例失败"
+                            error = e.message ?: "生成密钥失败"
                         } finally {
                             busy = false
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
             ) {
-                Text("载入示例")
+                Text("生成密钥")
             }
+            OutlinedButton(
+                enabled = input.isNotBlank() || baseline.isNotBlank() || generated != null,
+                onClick = {
+                    input = ""
+                    baseline = ""
+                    generated = null
+                    report = null
+                    status = "已清空"
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("清空")
+            }
+        }
+        OutlinedButton(
+            enabled = !busy,
+            onClick = {
+                scope.launch {
+                    busy = true
+                    error = null
+                    try {
+                        val sampleKeys = withContext(Dispatchers.Default) {
+                            KeyCheckEngine.generateKeys() to KeyCheckEngine.generateKeys()
+                        }
+                        input = """
+                            [Interface]
+                            PrivateKey = ${sampleKeys.first.privateKey}
 
-            report?.let { result ->
-                ReportCard(
-                    report = result,
-                    context = context,
-                    onExport = { json ->
-                        pendingJson = json
-                        jsonExporter.launch("keycheck-report.json")
+                            [Peer]
+                            PublicKey = ${sampleKeys.second.publicKey}
+                            Endpoint = 203.0.113.42:51820
+                            AllowedIPs = 10.0.0.0/24
+                        """.trimIndent()
+                        generated = null
+                        report = null
+                        status = "已载入示例配置（使用临时随机密钥与文档保留地址，不会连接网络）"
+                    } catch (e: Exception) {
+                        error = e.message ?: "创建示例失败"
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("载入示例")
+        }
+
+        report?.let { result ->
+            ReportCard(
+                report = result,
+                context = context,
+                onExport = { json ->
+                    pendingJson = json
+                    jsonExporter.launch("keycheck-report.json")
+                },
+            )
+        }
+        generated?.let { keys ->
+            GeneratedKeysCard(
+                keys = keys,
+                revealPrivateKey = revealPrivateKey,
+                onRevealChange = { revealPrivateKey = it },
+                onCopy = { label, value ->
+                    copyText(context, label, value)
+                    status = "$label 已复制到剪贴板"
+                },
+            )
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        Spacer(Modifier.height(20.dp))
+    }
+    }
+
+    if (embedded) {
+        body(androidx.compose.foundation.layout.PaddingValues(0.dp))
+    } else {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("密钥检查") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
                     },
                 )
-            }
-            generated?.let { keys ->
-                GeneratedKeysCard(
-                    keys = keys,
-                    revealPrivateKey = revealPrivateKey,
-                    onRevealChange = { revealPrivateKey = it },
-                    onCopy = { label, value ->
-                        copyText(context, label, value)
-                        status = "$label 已复制到剪贴板"
-                    },
-                )
-            }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-            Spacer(Modifier.height(20.dp))
+            },
+        ) { padding ->
+            body(padding)
         }
     }
 

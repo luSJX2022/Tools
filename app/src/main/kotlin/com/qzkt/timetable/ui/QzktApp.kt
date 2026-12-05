@@ -64,7 +64,7 @@ import com.qzkt.timetable.ui.player.ResolveTab
 import com.qzkt.timetable.ui.player.ResolveTasksScreen
 import com.qzkt.timetable.ui.player.link.MediaPlatform
 import com.qzkt.timetable.ui.tools.ParcelPickupScreen
-import com.qzkt.timetable.ui.tools.KeyCheckScreen
+import com.qzkt.timetable.ui.tools.KeyGuardScreen
 import com.qzkt.timetable.ui.tools.RiziScreen
 import com.qzkt.timetable.ui.settings.SettingsScreen
 import com.qzkt.timetable.ui.settings.AppLogsScreen
@@ -420,7 +420,7 @@ fun QzktApp(
                 }
 
                 composable(Routes.KEYCHECK) {
-                    KeyCheckScreen(onBack = { navController.popBackStack() })
+                    KeyGuardScreen(onBack = { navController.popBackStack() })
                 }
 
                 composable(Routes.RIZI) {

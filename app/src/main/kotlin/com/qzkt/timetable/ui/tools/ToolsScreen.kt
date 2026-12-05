@@ -197,9 +197,9 @@ fun ToolsScreen(
             ToolSpec(
                 key = "keycheck",
                 icon = Icons.Default.Security,
-                title = "P2P 密钥验证",
-                subtitle = { "离线检查 WireGuard 密钥、指纹与配置，可扫码导入" },
-                clearDataDescription = "不保存验证输入；仅保留当前页面内存中的内容",
+                title = "密钥守护",
+                subtitle = { "两步验证动态码，兼查 WireGuard 密钥与配置" },
+                clearDataDescription = "本机保存的验证器条目与访问锁设置",
                 onClick = onOpenKeyCheck,
             ),
             ToolSpec(

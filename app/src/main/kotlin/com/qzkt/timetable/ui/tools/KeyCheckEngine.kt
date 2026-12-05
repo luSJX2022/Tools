@@ -92,7 +92,7 @@ internal object KeyCheckEngine {
     private enum class Kind { PRIVATE, PUBLIC, PRESHARED }
 
     fun analyze(input: String, baseline: String = ""): KeyCheckReport {
-        PluginLog.i("P2P 密钥验证", "开始检查：输入 " + input.length + " 字符，基线 " + baseline.length + " 字符")
+        PluginLog.i("密钥守护", "开始检查：输入 " + input.length + " 字符，基线 " + baseline.length + " 字符")
         val entries = parseEntries(input)
         if (entries.isEmpty()) {
             val finding = KeyCheckFinding(
