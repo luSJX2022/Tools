@@ -109,6 +109,11 @@ class MangoTvResolver(
             info.optString("partName").ifBlank { null },
         ).joinToString(" · ").ifBlank { null }
 
+        // 分集：芒果的影视 / 综艺都是「一集一个 video_id」。
+        // 拿不到就返回空列表，播放页不显示选集按钮（不硬塞一个只有一条的列表）。
+        val parts = runCatching { fetchParts(videoId, selectedUrl, headers) }.getOrDefault(emptyList())
+        val currentPart = parts.indexOfFirst { it.link.contains(videoId) }.coerceAtLeast(0)
+
         ResolvedMedia(
             url = selectedUrl,
             title = title,
@@ -118,12 +123,50 @@ class MangoTvResolver(
             cover = info.optString("thumb").ifBlank { null },
             qualities = qualities,
             qualityKey = "mgtv${selected.definition}",
+            parts = parts,
+            partIndex = currentPart,
             warning = if (requestedDefinition != null && requestedDefinition != selected.definition) {
                 "想要的清晰度没有可播放流，已改用 ${selected.label}"
             } else {
                 null
             },
         )
+    }
+
+    /**
+     * 拉整部剧的分集列表。
+     *
+     * 芒果的形态是「一集一个 video_id」，所以换集就是换 video_id 重新解析一遍。
+     * 接口 `/episode/list` 里 `list` 是正片（t1 是集号），`short` 是花絮片段 ——
+     * 只取正片，花絮混进选集里会很乱。
+     *
+     * 当前这一集的直链直接用现有的（不再多请求一次），其余留给切换时解析。
+     */
+    private suspend fun fetchParts(
+        currentVideoId: String,
+        currentUrl: String,
+        headers: Map<String, String>,
+    ): List<MediaPart> {
+        val data = requestData("/episode/list", mapOf("video_id" to currentVideoId), headers)
+        val array = data.optJSONArray("list")?.takeIf { it.length() > 0 }
+            ?: data.optJSONArray("short")?.takeIf { it.length() > 0 }
+            ?: return emptyList()
+        // 只有一集就没有「选集」这回事，不占按钮
+        if (array.length() <= 1) return emptyList()
+
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val vid = item.optString("video_id").ifBlank { return@mapNotNull null }
+            val label = item.optString("t1").ifBlank { item.optString("t3") }
+                .ifBlank { "第 " + (index + 1) + " 集" }
+            MediaPart(
+                label = label,
+                page = 0,
+                // 指向这一集自己的链接：换集时拿它重新解析
+                link = webBase + "/s/" + vid + ".html",
+                resolvedUrl = if (vid == currentVideoId) currentUrl else null,
+            )
+        }
     }
 
     private suspend fun resolveVideoId(link: MediaLink.MangoTv, headers: Map<String, String>): String {

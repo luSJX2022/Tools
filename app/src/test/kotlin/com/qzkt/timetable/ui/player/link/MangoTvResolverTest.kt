@@ -147,6 +147,8 @@ class MangoTvResolverTest {
                 """{"code":200,"data":{"drm":{"drmType":""},"info":{"title":"测试剧集","partName":"第1集","desc":"简介","thumb":"https://img.example/cover.jpg"}}}""",
             )
             "/video/streamList" -> respondJson(exchange, streamBody())
+            // 分集列表：list 是正片（t1 是集号），结构照真实接口
+            "/episode/list" -> respondJson(exchange, episodeBody())
             "/atcl" -> {
                 // 按 token 回不同地址，方便断言选中了哪一档
                 val token = exchange.requestURI.query.orEmpty().substringAfter("token=").substringBefore("&")
@@ -157,6 +159,21 @@ class MangoTvResolverTest {
                 exchange.close()
             }
         }
+    }
+
+    /** 分集列表返回几集；<=1 时解析器应该不给 parts（不显示选集）。 */
+    private var episodeCount = 3
+    /** 让 episode/list 返回花絮（short）而不是正片（list）。 */
+    private var episodesInShort = false
+
+    private fun episodeBody(): String {
+        val items = (1..episodeCount).joinToString(",") { i ->
+            // 第1集的 video_id 与主流程一致，其它集不同 —— 换集要靠它区分
+            val vid = if (i == 1) "23423317" else (23423317 + i - 1).toString()
+            """{"video_id":"$vid","url":"/s/$vid.html","t1":"$i","t3":"第${i}集 剧情简介"}"""
+        }
+        val key = if (episodesInShort) "short" else "list"
+        return """{"code":200,"data":{"total":$episodeCount,"count":$episodeCount,"total_page":1,"$key":[$items],"info":{"title":"测试剧集"}}}"""
     }
 
     /**
@@ -186,5 +203,61 @@ class MangoTvResolverTest {
         exchange.responseHeaders.add("Content-Type", "application/json")
         exchange.sendResponseHeaders(200, bytes.size.toLong())
         exchange.responseBody.use { it.write(bytes) }
+    }
+
+    /* ---------------- 分集 + 清晰度：播放页要用的可切换信息 ---------------- */
+
+    @Test
+    fun `芒果多集带 parts 且每一条 link 指向自己的 video_id`() = runBlocking {
+        val media = resolver().resolve(MediaLink.MangoTv("$base/s/23423317.html", videoId = "23423317"))
+
+        assertEquals(3, media.parts.size)
+        // 当前播的是第 1 集（video_id 与主流程一致的那条）
+        assertEquals(0, media.partIndex)
+        // 每条 link 指向自己那一集，不能都是同一个
+        assertTrue(media.parts[0].link.contains("23423317"))
+        assertTrue(media.parts[1].link.contains("23423318"))
+        assertTrue(media.parts[2].link.contains("23423319"))
+        assertTrue(media.parts[0].link != media.parts[1].link)
+        // 当前这一集已经拿到直链，其余留空（切过去时重新解析）
+        assertTrue(media.parts[0].resolvedUrl != null)
+        assertNull(media.parts[1].resolvedUrl)
+    }
+
+    @Test
+    fun `芒果只有一集时不给 parts（不显示选集按钮）`() = runBlocking {
+        episodeCount = 1
+        val media = resolver().resolve(MediaLink.MangoTv("$base/s/23423317.html", videoId = "23423317"))
+        assertEquals(0, media.parts.size)
+    }
+
+    @Test
+    fun `芒果正片为空时退回 short（花絮）`() = runBlocking {
+        episodesInShort = true
+        val media = resolver().resolve(MediaLink.MangoTv("$base/s/23423317.html", videoId = "23423317"))
+        assertEquals(3, media.parts.size)
+    }
+
+    @Test
+    fun `芒果清晰度档位同时带出来（播放页可切）`() = runBlocking {
+        val media = resolver().resolve(MediaLink.MangoTv("$base/s/23423317.html", videoId = "23423317"))
+        // 三档（1080P / 720P / 540P）都要在列表里
+        assertTrue(media.qualities.size >= 2)
+        // 当前档有 key，播放页用它标出选中项
+        assertTrue(media.qualityKey != null)
+        // 每一档的 key 唯一，否则菜单里会串
+        assertEquals(media.qualities.size, media.qualities.map { it.key }.distinct().size)
+    }
+
+    @Test
+    fun `芒果换集后解析的是那一集（按 link 重新解析）`() = runBlocking {
+        val first = resolver().resolve(MediaLink.MangoTv("$base/s/23423317.html", videoId = "23423317"))
+        val secondLink = first.parts[1].link
+        // 用第2集的 link 重新解析：video_id 应该是第2集的
+        val second = resolver().resolve(parseMangoTvUrl(secondLink))
+        assertEquals("23423318", parseMangoTvUrl(secondLink).videoId)
+        assertTrue(second.url.isNotBlank())
+        // 解析出来的 partIndex 应指向第2集
+        assertEquals(1, second.partIndex)
     }
 }
