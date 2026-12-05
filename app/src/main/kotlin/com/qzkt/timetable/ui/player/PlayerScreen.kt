@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +77,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import androidx.compose.ui.viewinterop.AndroidView
@@ -107,6 +109,77 @@ import com.qzkt.timetable.ui.player.link.MediaQuality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+
+/**
+ * 让 [MediaQuality] 扛得住 Activity 重建（进全屏会旋转屏幕）。
+ *
+ * 不直接 `remember`：旋转后列表会清空，清晰度面板就变成空的 —— 这正是
+ * 「进全屏后调不了清晰度」的根因。
+ *
+ * Savable 只接受 Bundle 能装的基本类型，所以把每个字段摊平成字符串。
+ */
+private val storedQualitiesSaver = listSaver<List<MediaQuality>, String>(
+    save = { list ->
+        list.flatMap { q ->
+            listOf(
+                q.key, q.label, q.url,
+                q.height.toString(), q.bandwidth.toString(),
+                (q.size ?: -1L).toString(), q.note.orEmpty(),
+                // 请求头编码成 k=v 用换行分隔（消息头里不会有换行）
+                q.headers.entries.joinToString("\n") { it.key + "=" + it.value },
+            )
+        }
+    },
+    restore = { flat ->
+        flat.chunked(8).mapNotNull { c ->
+            if (c.size < 8) return@mapNotNull null
+            MediaQuality(
+                key = c[0],
+                label = c[1],
+                url = c[2],
+                headers = c[7].split("\n").filter { it.isNotBlank() }
+                    .associate { it.substringBefore("=") to it.substringAfter("=") },
+                height = c[3].toIntOrNull() ?: 0,
+                bandwidth = c[4].toLongOrNull() ?: 0L,
+                size = c[5].toLongOrNull()?.takeIf { it >= 0 },
+                note = c[6].ifBlank { null },
+            )
+        }
+    },
+)
+
+/**
+ * 让 [MediaPart] 扛得住 Activity 重建。
+ *
+ * 同样重要：进全屏旋转后分P列表会清空，选集面板就没了。
+ */
+private val storedPartsSaver = listSaver<List<MediaPart>, String>(
+    save = { list ->
+        list.flatMap { p ->
+            listOf(
+                p.label,
+                p.page.toString(),
+                p.link,
+                p.resolvedUrl.orEmpty(),
+                p.videoUrl.orEmpty(),
+                p.audioUrl.orEmpty(),
+            )
+        }
+    },
+    restore = { flat ->
+        flat.chunked(6).mapNotNull { c ->
+            if (c.size < 6) return@mapNotNull null
+            MediaPart(
+                label = c[0],
+                page = c[1].toIntOrNull() ?: 0,
+                link = c[2],
+                resolvedUrl = c[3].ifBlank { null },
+                videoUrl = c[4].ifBlank { null },
+                audioUrl = c[5].ifBlank { null },
+            )
+        }
+    },
+)
 
 /**
  * 播放器页面（不在工具页显示，由「影视」选集和「链接解析」跳进来）。
@@ -176,18 +249,28 @@ fun PlayerScreen(
     // 快捷手势的提示气泡（横滑快进/快退、亮度、音量拖动时显示）
     var gestureHint by remember { mutableStateOf<String?>(null) }
     // 当前正在播的分辨率高（清晰度按钮文案 + 菜单标题用）
-    var videoHeight by remember { mutableStateOf(0) }
+    // 也要扛重建：全屏回来按钮上还该写着 1080P，而不是变回「清晰度」
+    var videoHeight by rememberSaveable { mutableIntStateOf(0) }
     val qualityLabel = if (videoHeight > 0) "${videoHeight}P" else "清晰度"
 
     // ── 链接解析进来的可切换信息 ──
     // 清晰度档位、可播条目（B站分P / 番剧剧集）、原始解析输入。
     // 以前播放页只有裸地址，所以只能在**当前这一路流内**选轨道，
     // 拿不到更高画质，也没有分P选集。
-    var mediaQualities by remember { mutableStateOf<List<MediaQuality>>(emptyList()) }
-    var currentQualityKey by remember { mutableStateOf<String?>(null) }
-    var mediaParts by remember { mutableStateOf<List<MediaPart>>(emptyList()) }
-    var currentPart by remember { mutableIntStateOf(0) }
-    var resolveInput by remember { mutableStateOf<String?>(null) }
+    //
+    // **必须 rememberSaveable**：进全屏 = 切横屏 = Activity 重建。
+    // 以前这几个用 remember，旋转后全部清空 —— 于是全屏里打开清晰度面板是空的、
+    // 选集列表也没了，表现就是「进全屏后调不了清晰度和选集」。
+    // MediaQuality / MediaPart 不是 Parcelable，所以用可序列化的轻量镜像存。
+    var mediaQualities by rememberSaveable(stateSaver = storedQualitiesSaver) {
+        mutableStateOf<List<MediaQuality>>(emptyList())
+    }
+    var currentQualityKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var mediaParts by rememberSaveable(stateSaver = storedPartsSaver) {
+        mutableStateOf<List<MediaPart>>(emptyList())
+    }
+    var currentPart by rememberSaveable { mutableIntStateOf(0) }
+    var resolveInput by rememberSaveable { mutableStateOf<String?>(null) }
     // 换清晰度 / 换集时要不要挡一层 loading（重新解析要几秒）
     var switchingQuality by remember { mutableStateOf(false) }
     var switchError by remember { mutableStateOf<String?>(null) }
@@ -644,7 +727,7 @@ fun PlayerScreen(
                     session = animeSession,
                     parts = mediaParts,
                     currentPart = currentPart,
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.matchParentSize().zIndex(2f),
                     onDismiss = { showEpisodes = false },
                     onSelect = { playEpisode(it) },
                     onSelectPart = { index -> switchPart(index) },
@@ -659,7 +742,7 @@ fun PlayerScreen(
                     switching = switchingQuality,
                     error = switchError,
                     onPick = { key -> switchQuality(key) },
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.matchParentSize().zIndex(2f),
                     onDismiss = { showQuality = false },
                 )
             }
@@ -680,17 +763,10 @@ fun PlayerScreen(
 
     Scaffold(
         topBar = {
+            // 顶部只留返回键：播放页的标题在窗口内已经能看清（封面行 / 简介区），
+            // 再顶一条常驻标题只是白占屏幕高度。
             TopAppBar(
-                title = {
-                    // 只显示正在播的内容标题（加粗）；「播放器」三个字不再常驻
-                    Text(
-                        text = currentName ?: "播放器",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
+                title = {},
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
