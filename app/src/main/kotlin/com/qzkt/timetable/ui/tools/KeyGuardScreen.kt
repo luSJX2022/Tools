@@ -68,8 +68,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qzkt.timetable.ui.common.FloatingTabBar
+import com.qzkt.timetable.ui.common.FloatingTabItem
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** 底栏三个页签。 */
+private val GUARD_TABS = listOf(
+    FloatingTabItem("验证器", Icons.Default.Lock),
+    FloatingTabItem("密钥检查", Icons.Default.Security),
+    FloatingTabItem("设置", Icons.Default.Settings),
+)
 
 /**
  * 密钥守护：两步验证（TOTP）动态码 + WireGuard 密钥检查 + 访问锁。
@@ -130,26 +145,6 @@ internal fun KeyGuardScreen(onBack: () -> Unit) {
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    label = { Text("验证码", fontSize = 13.sp) },
-                )
-                FilterChip(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    label = { Text("密钥检查", fontSize = 13.sp) },
-                )
-                FilterChip(
-                    selected = tab == 2,
-                    onClick = { tab = 2 },
-                    label = { Text("设置", fontSize = 13.sp) },
-                )
-            }
             Box(modifier = Modifier.weight(1f)) {
                 when (tab) {
                     0 -> TotpTab(
@@ -166,6 +161,12 @@ internal fun KeyGuardScreen(onBack: () -> Unit) {
                     )
                 }
             }
+            // 底栏和 App 其它工具保持一致（液态玻璃胶囊）
+            FloatingTabBar(
+                items = GUARD_TABS,
+                selectedIndex = tab,
+                onSelect = { tab = it },
+            )
         }
     }
 }
@@ -274,14 +275,65 @@ private fun TotpTab(
     store: KeyGuardStore,
     onDataChanged: (GuardData) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showAdd by remember { mutableStateOf(false) }
+    // 扫码：相机 / 图库两条路，结果都丢给同一个入口
+    var scannerOpen by remember { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    var scannedText by remember { mutableStateOf<String?>(null) }
     // 每秒推进一次，用来刷新动态码和倒计时
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(1000)
             tick++
+        }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val decoded = withContext(Dispatchers.IO) {
+                runCatching { decodeQrFromImage(context, uri) }.getOrNull()
+            }
+            if (decoded.isNullOrBlank()) {
+                scanError = "图片里没有识别到二维码"
+            } else {
+                scannedText = decoded
+            }
+        }
+    }
+    val cameraPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) scannerOpen = true else scanError = "相机权限未授予，可从相册选二维码图片"
+    }
+
+    /** 扫到的内容：是 otpauth 就直接加入，否则当作密钥/文本填进添加框。 */
+    fun acceptScanned(text: String) {
+        val parsed = Totp.parseOtpAuthUri(text)
+        if (parsed != null) {
+            scope.launch {
+                store.addEntry(
+                    StoredOtp(
+                        issuer = parsed.issuer,
+                        account = parsed.account,
+                        secret = parsed.secret,
+                        period = parsed.period,
+                        digits = parsed.digits,
+                        algorithm = parsed.algorithm.label,
+                        addedAt = System.currentTimeMillis(),
+                    ),
+                )
+                onDataChanged(store.snapshot())
+            }
+        } else {
+            // 不是 otpauth：把内容回填到添加框，让用户自己确认
+            scannedText = text
+            showAdd = true
         }
     }
 
@@ -334,8 +386,33 @@ private fun TotpTab(
         }
 
         Spacer(Modifier.height(4.dp))
-        Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("添加验证器")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = {
+                    val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                        context,
+                        android.Manifest.permission.CAMERA,
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (hasPermission) scannerOpen = true else cameraPermission.launch(android.Manifest.permission.CAMERA)
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("扫码添加")
+            }
+            OutlinedButton(
+                onClick = { imagePicker.launch(arrayOf("image/*")) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("从图片识别")
+            }
+        }
+        OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("手动输入密钥 / 链接")
         }
         Text(
             "所有计算在本机完成，不上传密钥。但条目以明文保存在本机：能解锁手机的人可以看到它——" +
@@ -348,14 +425,36 @@ private fun TotpTab(
 
     if (showAdd) {
         AddOtpDialog(
-            onDismiss = { showAdd = false },
+            initialText = scannedText.orEmpty(),
+            onDismiss = { showAdd = false; scannedText = null },
             onAdded = { entry ->
                 showAdd = false
+                scannedText = null
                 scope.launch {
                     store.addEntry(entry)
                     onDataChanged(store.snapshot())
                 }
             },
+        )
+    }
+
+    if (scannerOpen) {
+        CameraQrDialog(
+            onDismiss = { scannerOpen = false },
+            onScanned = { text ->
+                scannerOpen = false
+                acceptScanned(text)
+            },
+            onError = { scanError = it },
+        )
+    }
+
+    scanError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { scanError = null },
+            title = { Text("扫描失败") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { scanError = null }) { Text("知道了") } },
         )
     }
 }
@@ -480,10 +579,12 @@ private fun OtpEntryCard(
 /** 添加验证器：粘贴 otpauth 链接或裸 Base32 密钥。 */
 @Composable
 private fun AddOtpDialog(
+    /** 扫码/图库带过来的内容，直接预填（用户还能改）。 */
+    initialText: String = "",
     onDismiss: () -> Unit,
     onAdded: (StoredOtp) -> Unit,
 ) {
-    var input by remember { mutableStateOf("") }
+    var input by remember(initialText) { mutableStateOf(initialText) }
     var issuer by remember { mutableStateOf("") }
     var account by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }

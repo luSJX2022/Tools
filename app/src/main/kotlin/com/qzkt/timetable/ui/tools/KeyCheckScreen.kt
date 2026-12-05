@@ -490,7 +490,7 @@ private fun GeneratedKeysCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CameraQrDialog(
+internal fun CameraQrDialog(
     onDismiss: () -> Unit,
     onScanned: (String) -> Unit,
     onError: (String) -> Unit,
@@ -631,7 +631,7 @@ private fun decodeQrFromCameraFrame(reader: MultiFormatReader, image: ImageProxy
     }
 }
 
-private fun decodeQrFromImage(context: Context, uri: android.net.Uri): String? {
+internal fun decodeQrFromImage(context: Context, uri: android.net.Uri): String? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         ?: throw IOException("无法读取所选图片")
