@@ -325,6 +325,19 @@ fun PlayerScreen(
                 val media = withContext(Dispatchers.IO) { resolver.resolve(input, headers, key) }
                 currentQualityKey = media.qualityKey ?: key
                 mediaQualities = media.qualities.ifEmpty { mediaQualities }
+                // 当前这一P的直链也跟着换档更新，否则再切回来会播旧档位的地址。
+                // 其它P的直链一律作废（它们还是旧档位的），切过去时重新解析。
+                mediaParts = mediaParts.mapIndexed { index, part ->
+                    if (index == currentPart) {
+                        part.copy(
+                            resolvedUrl = media.url,
+                            videoUrl = media.videoUrl,
+                            audioUrl = media.audioUrl,
+                        )
+                    } else {
+                        part.copy(resolvedUrl = null, videoUrl = null, audioUrl = null)
+                    }
+                }
                 // 换档后地址变了：用新地址重放，位置接上
                 resolvedTitle = media.title ?: resolvedTitle
                 currentSource = media.url
@@ -383,8 +396,11 @@ fun PlayerScreen(
             try {
                 val resolver = MediaLinkResolver()
                 val headers = StreamHeaders.current
-                // 分P：在原链接上换 page；番剧：换 ep 由 resolver 内部按 epId 处理
-                val media = withContext(Dispatchers.IO) { resolver.resolve(input, headers) }
+                // **必须用 part.link 而不是 resolveInput**：原链接指向的还是原来那一集，
+                // 拿它重新解析会解析回同一集，「换集」等于没换。
+                // 分P 的 link 带 ?p=N，番剧的 link 是 /bangumi/play/ep{id}。
+                val target = part.link.ifBlank { input }
+                val media = withContext(Dispatchers.IO) { resolver.resolve(target, headers) }
                 currentPart = index
                 currentSource = media.url
                 dashVideoUrl = media.videoUrl?.takeIf { it.isNotBlank() }

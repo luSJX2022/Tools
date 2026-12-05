@@ -481,4 +481,56 @@ class BilibiliResolverTest {
         exchange.sendResponseHeaders(200, bytes.size.toLong())
         exchange.responseBody.use { it.write(bytes) }
     }
+
+    /* ---------------- 分集与清晰度：播放页要用的可切换信息 ---------------- */
+
+    /**
+     * 多分P视频必须带 parts，而且**每一P的 link 要指向它自己**。
+     *
+     * 回归：换集以前拿"原链接"重新解析，解析回来还是原来那一集 —— 换集等于没换。
+     */
+    @Test
+    fun `多分P视频带 parts 且每一条 link 指向自己那一P`() = runBlocking {
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7?p=2", bvid = "BV1GJ411x7h7", page = 2),
+        )
+
+        assertEquals(2, media.parts.size)
+        // 当前播的是第 2P
+        assertEquals(1, media.partIndex)
+        // 每条 link 都要带自己的 p 参数，不能全都是原链接
+        assertTrue("第1P的 link 应带 p=1，实际 " + media.parts[0].link, media.parts[0].link.endsWith("p=1"))
+        assertTrue("第2P的 link 应带 p=2，实际 " + media.parts[1].link, media.parts[1].link.endsWith("p=2"))
+        // 当前这一P已经拿到直链，另一P没有（切过去时要重新解析）
+        assertTrue(media.parts[1].resolvedUrl != null)
+        assertNull(media.parts[0].resolvedUrl)
+    }
+
+    @Test
+    fun `番剧带 parts 且每一条 link 指向自己的 ep`() = runBlocking {
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/bangumi/play/ep444", epId = 444L),
+        )
+
+        assertEquals(2, media.parts.size)
+        assertEquals(0, media.partIndex)
+        assertTrue("第1集的 link 应含 ep444，实际 " + media.parts[0].link, media.parts[0].link.contains("ep444"))
+        assertTrue("第2集的 link 应含 ep555，实际 " + media.parts[1].link, media.parts[1].link.contains("ep555"))
+        // 两集 link 必须不同，否则换集就是原地踏步
+        assertTrue(media.parts[0].link != media.parts[1].link)
+    }
+
+    /** 分P的 link 必须能真的解析出**对应那一P**，而不是永远回第一P。 */
+    @Test
+    fun `按 parts 里的 link 重新解析能拿到对应分P`() = runBlocking {
+        val media = resolver().resolve(
+            MediaLink.Bilibili(url = "$base/video/BV1GJ411x7h7?p=2", bvid = "BV1GJ411x7h7", page = 2),
+        )
+        val firstPart = media.parts[0]
+        // 用它自己的 link 再解析一次：标题里应该出现 P1 的段名
+        val again = resolver().resolve(
+            MediaLink.Bilibili(url = firstPart.link, bvid = "BV1GJ411x7h7", page = 1),
+        )
+        assertTrue("解析第1P应得到 P1 的标题，实际 " + again.title, again.title.orEmpty().contains("P1"))
+    }
 }

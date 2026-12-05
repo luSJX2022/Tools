@@ -271,6 +271,14 @@ fun ResolveCollectionScreen(
                         pic = media.cover,
                         videoUrl = media.videoUrl,
                         audioUrl = media.audioUrl,
+                        // 清晰度 / 分P / 重新解析用的输入：
+                        // 收藏夹这条路径以前没带，所以播放页里既不能切清晰度也不能选集。
+                        // link.url 是标准化的 B站链接，可以直接喂回 resolver 重新解析。
+                        qualities = media.qualities,
+                        qualityKey = media.qualityKey,
+                        resolveInput = link.url,
+                        parts = media.parts,
+                        partIndex = media.partIndex,
                     ),
                 )
             } catch (e: CancellationException) {

@@ -213,6 +213,8 @@ class BilibiliResolver(
                     MediaPart(
                         label = p.label(view.pages.size) ?: ("P" + p.page),
                         page = p.page,
+                        // 直接指向这一分P的链接，换集时拿它重新解析
+                        link = "https://www.bilibili.com/video/" + bvid + "?p=" + p.page,
                         // 当前这一P已经是直链，其余切集时按 page 重新解析
                         resolvedUrl = if (p.cid == page.cid) streams.url else null,
                         videoUrl = if (p.cid == page.cid) streams.videoUrl else null,
@@ -258,8 +260,9 @@ class BilibiliResolver(
                 season.episodes.mapIndexed { index, e ->
                     MediaPart(
                         label = e.title.ifBlank { "第 " + (index + 1) + " 集" },
-                        // 番剧按 epId 重新解析，page 留 0
                         page = 0,
+                        // 番剧按 ep 链接重新解析（resolver 内部会认出 epId）
+                        link = "https://www.bilibili.com/bangumi/play/ep" + e.epId,
                         resolvedUrl = if (e.epId == episode.epId) streams.url else null,
                         videoUrl = if (e.epId == episode.epId) streams.videoUrl else null,
                         audioUrl = if (e.epId == episode.epId) streams.audioUrl else null,

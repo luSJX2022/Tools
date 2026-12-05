@@ -67,8 +67,16 @@ data class ResolvedMedia(
  */
 data class MediaPart(
     val label: String,
-    /** B站分P序号（1 起）；番剧用 0。重新解析时作为 page 参数。 */
+    /** B站分P序号（1 起）；番剧用 0。 */
     val page: Int = 0,
+    /**
+     * 直接指向**这一集**的链接，重新解析时用它。
+     *
+     * 为什么需要：换集不能拿"原链接"再解析一次 —— 原链接指向的还是原来那一集，
+     * 解析回来一模一样，「换集」等于没换（踩过）。
+     * 分P 要带 `?p=N`，番剧要换成 `/bangumi/play/ep{epId}`。
+     */
+    val link: String = "",
     /** 已解析好的直链；没有就是 null。 */
     val resolvedUrl: String? = null,
     /** 这一集的 DASH 视频流（有就复用，省一次接口）。 */

@@ -395,6 +395,13 @@ fun ResolveBatchScreen(
                                                         pic = media.cover,
                                                         videoUrl = media.videoUrl,
                                                         audioUrl = media.audioUrl,
+                                                        // 同收藏夹那条：把可切换信息带过去，
+                                                        // 否则从批量页进播放器同样切不了清晰度 / 选集
+                                                        qualities = media.qualities,
+                                                        qualityKey = media.qualityKey,
+                                                        resolveInput = item.input,
+                                                        parts = media.parts,
+                                                        partIndex = media.partIndex,
                                                     ),
                                                 )
                                             }) { Text("播放") }
