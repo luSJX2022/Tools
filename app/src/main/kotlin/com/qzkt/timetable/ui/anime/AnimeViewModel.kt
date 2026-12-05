@@ -484,6 +484,7 @@ class AnimeViewModel(private val store: AnimeStore) : ViewModel() {
                     episodeLabel = episode.label,
                     episodeCount = detail.episodes.size,
                     updatedAt = System.currentTimeMillis(),
+                    playFrom = detail.playFrom,
                 ),
             )
         }
@@ -497,9 +498,45 @@ class AnimeViewModel(private val store: AnimeStore) : ViewModel() {
             currentIndex = episodeIndex,
             description = detail.content.ifBlank { null },
             pic = detail.pic,
+            playFrom = detail.playFrom.ifBlank { null },
         )
         _animeSession.value = request
         pendingPlay = request
+    }
+
+    /** 上次把播放位置写盘的时间（节流用：每 5 秒最多一次）。 */
+    private var lastTickSavedAt = 0L
+
+    /**
+     * 播放位置回调：把「看到第几秒 / 这一集多长」记进进度，历史页才能显示断点和时长。
+     *
+     * **节流 5 秒**：播放器每秒都会调进来，每次都写 DataStore 会让主线程外的 IO 很吵。
+     */
+    fun onProgressTick(positionMs: Long, durationMs: Long) {
+        val session = _animeSession.value ?: return
+        if (session.id.isBlank()) return
+        val now = System.currentTimeMillis()
+        if (now - lastTickSavedAt < 5_000) return
+        lastTickSavedAt = now
+        val label = session.episodes.getOrNull(session.currentIndex)?.label
+            ?: session.title.substringAfter(" · ", "")
+        viewModelScope.launch {
+            store.saveProgress(
+                AnimeProgress(
+                    source = session.source,
+                    id = session.id,
+                    name = session.name,
+                    pic = session.pic.orEmpty(),
+                    episodeIndex = session.currentIndex,
+                    episodeLabel = label,
+                    episodeCount = session.episodes.size,
+                    updatedAt = now,
+                    positionMs = positionMs.coerceAtLeast(0),
+                    durationMs = durationMs.coerceAtLeast(0),
+                    playFrom = session.playFrom.orEmpty(),
+                ),
+            )
+        }
     }
 
     /** 播放器页里换集：更新会话（选集列表的当前位置）并记进度。 */

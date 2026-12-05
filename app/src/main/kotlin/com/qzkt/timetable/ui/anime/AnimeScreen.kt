@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -48,6 +49,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Bookmark
@@ -1287,73 +1289,6 @@ private fun BrowseGrid(
 
 /** 网格本体（含空态 / 错误态 / 触底加载条）。搜索与分类共用，只是外层容器不同。 */
 @Composable
-private fun BrowseGridContent(
-    listState: AnimeListState,
-    visibleItems: List<AnimeItem>,
-    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
-    viewModel: AnimeViewModel,
-    filterAiContent: Boolean,
-    onOpenDetail: (AnimeItem) -> Unit,
-) {
-    when {
-        visibleItems.isEmpty() && listState.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
-        visibleItems.isEmpty() && listState.error != null -> ErrorHint(
-            message = listState.error,
-            onRetry = { viewModel.loadMore() },
-        )
-        visibleItems.isEmpty() -> Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            // 本地分类是「从站点全部流里筛」的，前几页没命中很正常，别提示成「没有这部片」
-            val localCategory = listState.mode == AnimeListState.Mode.CATEGORY && listState.categoryId.isNotEmpty()
-            Text(
-                when {
-                    localCategory -> "「" + AnimeCategories.labelOf(listState.categoryId) + "」这一类暂时没命中，可以继续往后翻"
-                    filterAiContent && listState.items.isNotEmpty() -> "本页内容被 AI 影视过滤规则隐藏"
-                    else -> "没有找到相关影片"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (listState.hasMore) {
-                TextButton(onClick = { viewModel.loadMore() }) {
-                    Text(if (localCategory) "继续往后查找" else "继续筛选后续内容")
-                }
-            }
-        }
-        else -> LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            state = gridState,
-            contentPadding = GridPadding,
-            horizontalArrangement = Arrangement.spacedBy(GridGapH),
-            verticalArrangement = Arrangement.spacedBy(GridGapV),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "browse_header", span = { GridItemSpan(3) }) {
-                SectionHeader((if (listState.mode == AnimeListState.Mode.SEARCH) "全源搜索 " else "") + "共 " + visibleItems.size + " 部")
-            }
-            items(visibleItems, key = { it.source + it.id }) { item ->
-                PosterCard(
-                    name = item.name,
-                    pic = item.pic,
-                    remark = item.remark.takeIf { it.isNotBlank() },
-                    onClick = { onOpenDetail(item) },
-                )
-            }
-            if (listState.loading && visibleItems.isNotEmpty()) {
-                item(key = "loading_more", span = { GridItemSpan(3) }) {
-                    LoadingMoreBar()
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun FavoritesGrid(
     favorites: List<AnimeFavorite>,
     progress: Map<String, AnimeProgress>,
@@ -1414,14 +1349,90 @@ private fun FavoritesGrid(
             PosterCard(
                 name = fav.name,
                 pic = fav.pic,
-                remark = listOfNotNull(fav.remark.takeIf { it.isNotBlank() }, seen?.let { "看到 $it" })
-                    .joinToString(" · ").takeIf { it.isNotBlank() },
+                remark = listOfNotNull(fav.remark.takeIf { it.isNotBlank() }, seen?.let { "看到 " + it })
+                    .joinToString(" · ")
+                    .ifBlank { null },
                 onClick = { onOpenDetail(fav.id) },
             )
         }
     }
 }
 
+@Composable
+private fun BrowseGridContent(
+    listState: AnimeListState,
+    visibleItems: List<AnimeItem>,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    viewModel: AnimeViewModel,
+    filterAiContent: Boolean,
+    onOpenDetail: (AnimeItem) -> Unit,
+) {
+    when {
+        visibleItems.isEmpty() && listState.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        visibleItems.isEmpty() && listState.error != null -> ErrorHint(
+            message = listState.error,
+            onRetry = { viewModel.loadMore() },
+        )
+        visibleItems.isEmpty() -> Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            val localCategory = listState.mode == AnimeListState.Mode.CATEGORY && listState.categoryId.isNotEmpty()
+            Text(
+                when {
+                    localCategory -> "「" + AnimeCategories.labelOf(listState.categoryId) + "」这一类暂时没命中，可以继续往后翻"
+                    filterAiContent && listState.items.isNotEmpty() -> "本页内容被 AI 影视过滤规则隐藏"
+                    else -> "没有找到相关影片"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (listState.hasMore) {
+                TextButton(onClick = { viewModel.loadMore() }) {
+                    Text(if (localCategory) "继续往后查找" else "继续筛选后续内容")
+                }
+            }
+        }
+        else -> LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            state = gridState,
+            contentPadding = GridPadding,
+            horizontalArrangement = Arrangement.spacedBy(GridGapH),
+            verticalArrangement = Arrangement.spacedBy(GridGapV),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "browse_header", span = { GridItemSpan(3) }) {
+                SectionHeader((if (listState.mode == AnimeListState.Mode.SEARCH) "全源搜索 " else "") + "共 " + visibleItems.size + " 部")
+            }
+            items(visibleItems, key = { it.source + it.id }) { item ->
+                PosterCard(
+                    name = item.name,
+                    pic = item.pic,
+                    remark = item.remark.takeIf { it.isNotBlank() },
+                    onClick = { onOpenDetail(item) },
+                )
+            }
+            if (listState.loading && visibleItems.isNotEmpty()) {
+                item(key = "loading_more", span = { GridItemSpan(3) }) {
+                    LoadingMoreBar()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 观看历史：时间线布局（参考主流影视 App 的做法）。
+ *
+ * 结构：左侧一条竖轴 + 时间点，按「天」分组（今天 / 昨天 / N天前 + 具体日期），
+ * 每条记录是「横版缩略图 + 剧名 + 集数 + 断点信息」，缩略图上叠播放图标和进度条。
+ *
+ * 断点信息（00:42 / 23:40 · 源名）来自 AnimeProgress 的 positionMs / durationMs / playFrom；
+ * 旧记录没有这几个字段时退化成只显示集数，不显示假的 0:00。
+ */
 @Composable
 private fun HistoryGrid(
     progress: Map<String, AnimeProgress>,
@@ -1444,26 +1455,32 @@ private fun HistoryGrid(
         return
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        contentPadding = GridPadding,
-        horizontalArrangement = Arrangement.spacedBy(GridGapH),
-        verticalArrangement = Arrangement.spacedBy(GridGapV),
+    // 按自然日分组（本地时区），组内按时间倒序
+    val groups = remember(history) { groupHistoryByDay(history) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = PagePadding, vertical = 8.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        item(key = "history_header", span = { GridItemSpan(3) }) {
-            SectionHeader("最近观看 · " + history.size + " 部") {
+        item(key = "history_header") {
+            SectionHeader("最近观看 · " + history.size + " 条") {
                 TextButton(onClick = { confirmClear = true }) { Text("清空") }
             }
         }
-        items(history, key = { it.source + it.id }) { item ->
-            val favorite = favoriteByKey[AnimeViewModel.progressKey(item.source, item.id)]
-            PosterCard(
-                name = item.name.ifBlank { favorite?.name ?: "影视记录" },
-                pic = item.pic.ifBlank { favorite?.pic.orEmpty() },
-                remark = item.episodeLabel.takeIf { it.isNotBlank() }?.let { "看到 $it" },
-                onClick = { onOpenDetail(item) },
-            )
+        groups.forEach { group ->
+            item(key = "day_" + group.dayKey) {
+                HistoryDayHeader(group.dayStartMillis)
+            }
+            itemsIndexed(group.items, key = { _, item -> item.source + item.id }) { index, item ->
+                val favorite = favoriteByKey[AnimeViewModel.progressKey(item.source, item.id)]
+                HistoryTimelineRow(
+                    item = item,
+                    name = item.name.ifBlank { favorite?.name ?: "影视记录" },
+                    pic = item.pic.ifBlank { favorite?.pic.orEmpty() },
+                    isLastInGroup = index == group.items.lastIndex,
+                    onClick = { onOpenDetail(item) },
+                )
+            }
         }
     }
 
@@ -1482,6 +1499,234 @@ private fun HistoryGrid(
                 TextButton(onClick = { confirmClear = false }) { Text("取消") }
             },
         )
+    }
+}
+
+/** 一天的历史记录。 */
+private data class HistoryDayGroup(
+    val dayKey: String,
+    val dayStartMillis: Long,
+    val items: List<AnimeProgress>,
+)
+
+/**
+ * 按自然日分组并保持组内时间倒序。
+ *
+ * 用本地时区的当天 0 点做 key，跨月跨年都正确（不像「按 86400 整除」那样在夏令时出错）。
+ */
+private fun groupHistoryByDay(items: List<AnimeProgress>): List<HistoryDayGroup> {
+    val zone = java.time.ZoneId.systemDefault()
+    val formatter = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    return items.sortedByDescending { it.updatedAt }
+        .groupBy { progress ->
+            java.time.Instant.ofEpochMilli(progress.updatedAt).atZone(zone)
+                .toLocalDate().format(formatter)
+        }
+        .map { (dayKey, list) ->
+            val start = java.time.LocalDate.parse(dayKey).atStartOfDay(zone)
+                .toInstant().toEpochMilli()
+            HistoryDayGroup(dayKey, start, list)
+        }
+        .sortedByDescending { it.dayStartMillis }
+}
+
+/** 「18天前 11月17日」这样的分组标题。 */
+@Composable
+private fun HistoryDayHeader(dayStartMillis: Long) {
+    val zone = java.time.ZoneId.systemDefault()
+    val date = java.time.Instant.ofEpochMilli(dayStartMillis).atZone(zone).toLocalDate()
+    val today = java.time.LocalDate.now(zone)
+    val daysAgo = java.time.temporal.ChronoUnit.DAYS.between(date, today)
+    val relative = when (daysAgo) {
+        0L -> "今天"
+        1L -> "昨天"
+        else -> daysAgo.toString() + "天前"
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = relative,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = date.monthValue.toString() + "月" + date.dayOfMonth + "日",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * 时间线的一行：左侧「时刻 + 圆点 + 竖线」，右侧内容卡片。
+ *
+ * 竖轴只在组内画：最后一条不画向下延伸的线，否则会拖出一条悬空的尾巴。
+ */
+@Composable
+private fun HistoryTimelineRow(
+    item: AnimeProgress,
+    name: String,
+    pic: String,
+    isLastInGroup: Boolean,
+    onClick: () -> Unit,
+) {
+    val zone = java.time.ZoneId.systemDefault()
+    val time = java.time.Instant.ofEpochMilli(item.updatedAt).atZone(zone)
+        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+    val hasPosition = item.durationMs > 0
+    val fraction = if (hasPosition) {
+        (item.positionMs.toFloat() / item.durationMs).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(bottom = 14.dp),
+    ) {
+        // 左侧时间轴
+        Column(
+            modifier = Modifier.width(52.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = time,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(5.dp))
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+            )
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .weight(1f)
+                    .background(
+                        if (isLastInGroup) Color.Transparent
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    ),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+
+        // 右侧内容
+        Column(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                if (pic.isNotEmpty()) {
+                    AsyncImage(
+                        model = pic,
+                        contentDescription = name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (hasPosition) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(28.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.55f),
+                                    ),
+                                ),
+                            ),
+                    )
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                            .align(Alignment.BottomCenter),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.28f),
+                    )
+                }
+                Icon(
+                    Icons.Default.PlayArrow,
+                    contentDescription = "继续观看",
+                    tint = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(34.dp)
+                        .background(Color.Black.copy(alpha = 0.42f), CircleShape)
+                        .padding(6.dp),
+                )
+                if (hasPosition) {
+                    Text(
+                        text = formatClock(item.positionMs) + " / " + formatClock(item.durationMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 8.dp, bottom = 6.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = item.episodeLabel.ifBlank { "第 1 集" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val detailLine = buildString {
+                if (hasPosition) {
+                    append(formatClock(item.positionMs))
+                    append(" / ")
+                    append(formatClock(item.durationMs))
+                }
+                if (item.playFrom.isNotBlank()) {
+                    if (isNotEmpty()) append(" · ")
+                    append(item.playFrom)
+                }
+            }
+            if (detailLine.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = detailLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** 毫秒 → 00:42 或 1:23:40。 */
+private fun formatClock(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) {
+        String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
+    } else {
+        String.format(java.util.Locale.US, "%02d:%02d", m, s)
     }
 }
 

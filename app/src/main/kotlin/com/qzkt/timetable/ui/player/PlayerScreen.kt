@@ -208,6 +208,13 @@ fun PlayerScreen(
     animeSession: AnimePlayRequest? = null,
     /** 播放器里选集换集后：更新会话并记进度。 */
     onEpisodeSwitched: (AnimePlayRequest) -> Unit = {},
+    /**
+     * 播放位置有变化时上报（毫秒）。
+     *
+     * 历史页要显示「00:42 / 23:40」和断点进度条，光存集数不够。
+     * 节流在调用方做（这里每次轮询都会调），避免频繁写盘。
+     */
+    onProgressTick: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
     /** 一集放完是否自动接着放下一集（设置 → 个性化里开关）。 */
     autoPlayNext: Boolean = false,
     isFavorite: Boolean = false,
@@ -543,6 +550,13 @@ fun PlayerScreen(
                 delay(200)
             } else {
                 delay(1_000)
+            }
+            // 顺手把位置报出去（历史页要用）。节流交给调用方，这里只保证每秒最多一次。
+            controller?.let { c ->
+                val dur = c.duration
+                if (c.currentPosition > 0 && dur > 0) {
+                    onProgressTick(c.currentPosition, dur)
+                }
             }
         }
     }

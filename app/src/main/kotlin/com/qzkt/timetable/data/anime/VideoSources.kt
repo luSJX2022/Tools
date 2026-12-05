@@ -80,6 +80,10 @@ class MacCmsSource(
         } catch (_: org.json.JSONException) {
             null
         }
+        val parsed = parsePlaySource(
+            item.optString("vod_play_from"),
+            item.optString("vod_play_url"),
+        )
         AnimeDetail(
             source = key,
             id = item.optLong("vod_id", -1).let { if (it > 0) it.toString() else id },
@@ -95,10 +99,8 @@ class MacCmsSource(
             } else {
                 AnimeSynopsisSource.SOURCE_FALLBACK
             },
-            episodes = parseEpisodes(
-                item.optString("vod_play_from"),
-                item.optString("vod_play_url"),
-            ),
+            episodes = parsed.first,
+            playFrom = parsed.second,
         )
     }
 
@@ -149,22 +151,29 @@ class MacCmsSource(
         JSONObject(body.substring(start, end + 1))
     }
 
-    /** 分集地址：选播放源（名字带 m3u8 的），再按 `#` / `$` 拆。 */
-    private fun parseEpisodes(playFrom: String, playUrl: String): List<Episode> {
-        if (playUrl.isBlank()) return emptyList()
+    /**
+     * 分集地址 + 选中的播放源名。
+     *
+     * 播放源名要带给历史页显示（「稀饭 · 稀饭新番主线-1」那行），所以不能只返回集列表。
+     * 选源规则不变：优先名字带 m3u8 的那一栏，没有就用最后一栏。
+     */
+    private fun parsePlaySource(playFrom: String, playUrl: String): Pair<List<Episode>, String> {
+        if (playUrl.isBlank()) return emptyList<Episode>() to ""
         val froms = playFrom.split("$$$")
         val urls = playUrl.split("$$$")
         val index = froms.indexOfFirst { it.contains("m3u8", ignoreCase = true) }
             .let { if (it >= 0) it else urls.lastIndex }
-        if (index < 0 || index >= urls.size) return emptyList()
+        if (index < 0 || index >= urls.size) return emptyList<Episode>() to ""
 
-        return urls[index].split("#").mapNotNull { segment ->
+        val sourceName = froms.getOrNull(index).orEmpty()
+        val episodes = urls[index].split("#").mapNotNull { segment ->
             val cut = segment.indexOf('$')
             if (cut <= 0) return@mapNotNull null
             val label = segment.substring(0, cut).trim()
             val url = segment.substring(cut + 1).trim()
             if (label.isEmpty() || !url.startsWith("http")) null else Episode(label, url)
         }
+        return episodes to sourceName
     }
 
     private fun stripHtml(text: String): String =

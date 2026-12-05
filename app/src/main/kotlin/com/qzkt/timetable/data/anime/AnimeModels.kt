@@ -45,6 +45,8 @@ data class AnimeDetail(
     val content: String = "",
     val synopsisSource: AnimeSynopsisSource = AnimeSynopsisSource.SOURCE_FALLBACK,
     val episodes: List<Episode> = emptyList(),
+    /** 选中的播放源名（vod_play_from 里那一栏），历史页副标题显示用。 */
+    val playFrom: String = "",
 )
 
 /** 本地收藏的一条追番。 */
@@ -70,6 +72,16 @@ data class AnimeProgress(
     val episodeLabel: String,
     val episodeCount: Int = 0,
     val updatedAt: Long,
+    /**
+     * 看到第几毫秒 / 这一集总长（毫秒）。
+     *
+     * 历史页要显示「00:42 / 23:40」并显示断点进度条，光有集数不够。
+     * 旧数据没有这两个字段，默认 0 —— 界面在两者都为 0 时不显示进度。
+     */
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    /** 播放源名（「稀饭」「奇优」这类），历史页副标题用；没有就留空。 */
+    val playFrom: String = "",
 )
 
 /** 交给播放器页的播放请求。带上整部番的上下文，播放器页里才能直接选集换集。 */
@@ -120,4 +132,9 @@ data class AnimePlayRequest(
     val parts: List<com.qzkt.timetable.ui.player.link.MediaPart> = emptyList(),
     /** 当前播的是 [parts] 里的第几个（0 起）。 */
     val partIndex: Int = 0,
+    /**
+     * 播放源名（「稀饭」「奇优」「播放源1」这类），历史页副标题显示用。
+     * 影视站的源一般会给（vod_play_from 里的那一栏），链接解析的没有。
+     */
+    val playFrom: String? = null,
 )
