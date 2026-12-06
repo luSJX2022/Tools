@@ -72,6 +72,9 @@ fun PddAccountTab(
     express: ExpressSavedState,
     overview: ExpressOverview?,
     profile: PddProfile? = null,
+    /** 头像昵称接口失败（以前静默失败，界面只会显示误导性的「拼多多账号」）。 */
+    profileFailed: Boolean = false,
+    onRefreshProfile: () -> Unit = {},
     onLogin: () -> Unit,
     onOpenPddPage: () -> Unit,
 ) {
@@ -132,6 +135,22 @@ fun PddAccountTab(
                         Text("当前包裹数：" + it, fontSize = 12.sp, color = PddSkin.muted)
                     }
                 }
+            }
+            // 接口失败时明确说「没拿到」+ 给重试入口，别让用户以为显示的是真账号名
+            if (profile == null && profileFailed) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "头像和昵称没拿到（接口失败），包裹和身份码不受影响",
+                        modifier = Modifier.weight(1f),
+                        fontSize = 12.sp,
+                        color = PddSkin.muted,
+                    )
+                    TextButton(onClick = onRefreshProfile) { Text("重试", fontSize = 12.sp) }
+                }
+                Spacer(Modifier.height(12.dp))
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

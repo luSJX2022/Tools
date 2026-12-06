@@ -186,6 +186,8 @@ fun PddExpressScreen(onBack: () -> Unit) {
     var overview by remember { mutableStateOf<ExpressOverview?>(null) }
     var code by remember { mutableStateOf<PickupCode?>(null) }
     var profile by remember { mutableStateOf<PddProfile?>(null) }
+    // 头像昵称接口失败标记：界面据此显示「没拿到」而不是误导性的「拼多多账号」
+    var profileFailed by remember { mutableStateOf(false) }
     var busyPackages by remember { mutableStateOf(false) }
     var busyCode by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -259,10 +261,14 @@ fun PddExpressScreen(onBack: () -> Unit) {
                 val raw = withContext(Dispatchers.IO) { PddExpressApi().fetchProfileRaw(auth) }
                 PddExpressApi.parseProfile(raw, System.currentTimeMillis())
                 store.update { it.copy(profileJson = raw, profileAt = System.currentTimeMillis()) }
+                profileFailed = false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // 头像昵称拿不到不影响包裹和身份码，静默失败
+                // 以前这里完全静默：接口挂了用户只看到兜底的「拼多多账号」，
+                // 还以为是自己没登录。现在记日志 + 给界面一个「没拿到」的提示和重试入口。
+                PluginLog.e("快递信息", "头像昵称接口失败", e)
+                profileFailed = true
             }
         }
     }
@@ -367,6 +373,8 @@ fun PddExpressScreen(onBack: () -> Unit) {
                     express = express,
                     overview = overview,
                     profile = profile,
+                    profileFailed = profileFailed,
+                    onRefreshProfile = { refreshProfile() },
                     onLogin = { showLogin = true },
                     onOpenPddPage = { showPddPage = true },
                 )
