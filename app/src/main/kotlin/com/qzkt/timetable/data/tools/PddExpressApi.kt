@@ -139,10 +139,32 @@ class PddExpressApi(private val client: OkHttpClient = defaultClient()) {
         return post("api/express_trackbox/station/package", body, auth).toString()
     }
 
-    /** 头像 / 昵称（页面里的 queryNicknameAndAvatar，参数 scene=dsd.usercenter）。 */
+    /**
+     * 头像 / 昵称。
+     *
+     * 真机日志显示：HTTP 200、139 字节，但读不到昵称头像 —— 说明请求成功、返回体是空的。
+     * 最常见的原因是 `scene` 不对（页面不同入口传的不是 dsd.usercenter），
+     * 或服务端要求额外参数。这里**按顺序试几个已知取值**，取第一个真的解析出内容的。
+     * 全空则返回最后一次的原文（界面按兜底处理），不抛错打断包裹/身份码。
+     */
     fun fetchProfileRaw(auth: PddAuth): String {
         auth.requireReady()
-        return post("api/express_trackbox/base/nickname/query", JSONObject().put("scene", "dsd.usercenter"), auth).toString()
+        val scenes = listOf("dsd.usercenter", "dsd.usercenter.nickname", "dsd.home", "personal.center")
+        var last = ""
+        scenes.forEach { scene ->
+            val text = post(
+                "api/express_trackbox/base/nickname/query",
+                JSONObject().put("scene", scene),
+                auth,
+            ).toString()
+            last = text
+            val hasContent = runCatching {
+                val prof = parseProfile(text, 0L)
+                prof.nickname.isNotBlank() || prof.avatarUrl.isNotBlank()
+            }.getOrDefault(false)
+            if (hasContent) return text
+        }
+        return last
     }
 
     /** 「收件码」原始响应。 */
@@ -175,7 +197,16 @@ class PddExpressApi(private val client: OkHttpClient = defaultClient()) {
         response.use { resp ->
             val text = resp.body.string()
             if (resp.isSuccessful) {
-                PluginLog.i("快递信息", path + " → HTTP " + resp.code + "，" + text.length + " 字节")
+                // 头像昵称这条只回 200/139 字节却读不到字段，把原文前缀一起打出来，
+                // 下次能直接看到真实字段名，不用再猜
+                if (path.contains("nickname")) {
+                    PluginLog.i(
+                        "快递信息",
+                        path + " → HTTP " + resp.code + "，" + text.length + " 字节：" + text.take(200),
+                    )
+                } else {
+                    PluginLog.i("快递信息", path + " → HTTP " + resp.code + "，" + text.length + " 字节")
+                }
                 return try {
                     JSONObject(text)
                 } catch (e: Exception) {
@@ -360,19 +391,84 @@ class PddExpressApi(private val client: OkHttpClient = defaultClient()) {
             }.getOrDefault(value)
         }
 
-        /** 解析头像/昵称响应。 */
+        /**
+         * 解析头像/昵称响应。
+         *
+         * **不再假设字段名固定**：真机日志显示接口回 200 / 139 字节，说明请求成功，
+         * 但内容里没有我们找的 nickname / avatar —— 要么字段名不同（nick_name / avatar_url），
+         * 要么套在更深一层（result.user / result.user_info）。
+         * 所以这里递归找第一个「像昵称的」和「像头像 URL 的」字段，
+         * 找不到就返回空（界面按兜底处理），不编造、不报错。
+         */
         fun parseProfile(text: String, fetchedAt: Long = System.currentTimeMillis()): PddProfile {
             val root = runCatching { JSONObject(text) }.getOrElse {
                 throw PddApiException(0, null, "「头像昵称」返回的不是 JSON：" + text.take(120))
             }
             if (!root.optBoolean("success", true)) throw errorFor(200, text)
-            val result = root.optJSONObject("result") ?: JSONObject()
-            val encrypted = result.optBoolean("aes_switch", false)
-            return PddProfile(
-                nickname = maybeDecrypt(result.optString("nickname"), encrypted).trim(),
-                avatarUrl = maybeDecrypt(result.optString("avatar"), encrypted).trim(),
-                fetchedAt = fetchedAt,
-            )
+
+            // aes_switch 可能出现在任意一层，先全局探一次
+            val encrypted = containsAesSwitch(root)
+            val nickname = findString(root, NICKNAME_KEYS)?.let { maybeDecrypt(it, encrypted) }.orEmpty().trim()
+            val avatar = findString(root, AVATAR_KEYS)?.let { maybeDecrypt(it, encrypted) }.orEmpty().trim()
+
+            if (nickname.isBlank() && avatar.isBlank()) {
+                // 有响应但两个字段都空：把原文前缀打进日志，便于下次定位字段名
+                PluginLog.w("快递信息", "头像昵称响应里没找到可用字段：" + text.take(200))
+            }
+            return PddProfile(nickname = nickname, avatarUrl = avatar, fetchedAt = fetchedAt)
+        }
+
+        /** 昵称可能的字段名（按优先级）。 */
+        private val NICKNAME_KEYS = listOf(
+            "nickname", "nick_name", "user_name", "username", "nick", "display_name", "name",
+        )
+
+        /** 头像可能的字段名（按优先级）。 */
+        private val AVATAR_KEYS = listOf(
+            "avatar", "avatar_url", "head_url", "head_img", "face", "portrait", "avatar_thumb",
+        )
+
+        /** 递归找第一个非空字符串字段。深度限制避免异常结构死循环。 */
+        private fun findString(node: Any?, keys: List<String>, depth: Int = 0): String? {
+            if (node == null || depth > 6) return null
+            when (node) {
+                is JSONObject -> {
+                    // 先按优先级查本层
+                    keys.forEach { key ->
+                        val v = node.optString(key).trim()
+                        if (v.isNotEmpty() && v != "null") return v
+                    }
+                    // 再下探所有子对象
+                    node.keys().forEach { key ->
+                        findString(node.opt(key), keys, depth + 1)?.let { return it }
+                    }
+                }
+                is JSONArray -> {
+                    for (i in 0 until node.length()) {
+                        findString(node.opt(i), keys, depth + 1)?.let { return it }
+                    }
+                }
+            }
+            return null
+        }
+
+        /** 任意层出现 "aes_switch": true 就认为字段是加密的。 */
+        private fun containsAesSwitch(node: Any?, depth: Int = 0): Boolean {
+            if (node == null || depth > 6) return false
+            when (node) {
+                is JSONObject -> {
+                    if (node.optBoolean("aes_switch", false)) return true
+                    node.keys().forEach { key ->
+                        if (containsAesSwitch(node.opt(key), depth + 1)) return true
+                    }
+                }
+                is JSONArray -> {
+                    for (i in 0 until node.length()) {
+                        if (containsAesSwitch(node.opt(i), depth + 1)) return true
+                    }
+                }
+            }
+            return false
         }
 
         /** 解析「收件码」响应。 */
