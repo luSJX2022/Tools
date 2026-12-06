@@ -57,6 +57,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -562,36 +569,59 @@ internal fun CameraQrDialog(
             cameraProvider?.unbindAll()
         }
     }
-    AlertDialog(
+    // 用全屏 Dialog 而不是 AlertDialog：相机预览需要尽量大的取景面积，
+    // 塞进 AlertDialog 的 text 插槽会被标题/按钮挤压，导致预览溢出卡片、
+    // 标题和说明被盖住（真机截图里就是这样）。
+    Dialog(
         onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
-        },
-        title = { Text("扫描二维码") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AndroidView(
-                    factory = { viewContext ->
-                        PreviewView(viewContext).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                480,
-                            )
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                            previewView = this
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp),
-                )
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            AndroidView(
+                factory = { viewContext ->
+                    PreviewView(viewContext).apply {
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        previewView = this
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            // 顶部：标题 + 关闭
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    cameraError ?: "将二维码放入取景框。扫描内容只会载入输入框，不会自动连接或运行。",
-                    style = MaterialTheme.typography.bodySmall,
+                    "扫描二维码",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = onDismiss) {
+                    Text("关闭", color = Color.White)
+                }
             }
-        },
-    )
+
+            // 底部：说明（错误时显示错误信息）
+            Text(
+                text = cameraError
+                    ?: "将二维码放入取景框。扫描内容只会载入输入框，不会自动连接或运行。",
+                color = Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+            )
+        }
+    }
 }
 
 private suspend fun awaitCameraProvider(context: Context): ProcessCameraProvider =

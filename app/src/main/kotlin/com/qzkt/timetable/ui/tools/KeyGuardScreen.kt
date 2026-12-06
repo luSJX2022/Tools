@@ -174,13 +174,13 @@ internal fun KeyGuardScreen(onBack: () -> Unit) {
 }
 
 /**
- * 上锁页：输 pin 或 TOTP 码。
+ * 上锁页：指纹 / 面容 + 数字密码 / 动态码两条路。
  *
  * 输错不锁定账号也不计时惩罚 —— 这是本机工具，锁的是「随手翻看」，
  * 加惩罚只会让忘密码的机主更难受。
  *
- * 视觉：居中的玻璃卡 + 大圆锁徽标，输入框字号放大成等宽，
- * 让人一眼看清自己输到第几位（比密码圆点更适合验证码场景）。
+ * 生物识别开启时自动弹一次系统识别框（用户点了取消就不再重复弹，
+ * 免得每次进页面都糊一脸弹窗）；识别不可用时静默退回输入框，不报错吓人。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -189,9 +189,44 @@ private fun GuardLockScreen(
     onBack: () -> Unit,
     onUnlocked: () -> Unit,
 ) {
+    val context = LocalContext.current
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val maxLen = if (lock.kind == "totp") 8 else 12
+
+    // 设备支持 + 用户开启，才给生物识别入口
+    val biometricAvailable = remember(context, lock.biometric) {
+        lock.biometric && BiometricUnlock.canUse(context)
+    }
+    // 自动弹一次：用状态记住「已经尝试过」，避免重组时反复弹
+    var autoTried by remember { mutableStateOf(false) }
+    var biometricRunning by remember { mutableStateOf(false) }
+
+    fun startBiometric() {
+        val activity = context as? androidx.fragment.app.FragmentActivity ?: return
+        if (biometricRunning) return
+        biometricRunning = true
+        error = null
+        BiometricUnlock.prompt(
+            activity = activity,
+            onSuccess = {
+                biometricRunning = false
+                onUnlocked()
+            },
+            onFail = { reason ->
+                biometricRunning = false
+                // 用户取消不当作错误，只提示一句可以改用密码
+                error = reason
+            },
+        )
+    }
+
+    LaunchedEffect(biometricAvailable) {
+        if (biometricAvailable && !autoTried) {
+            autoTried = true
+            startBiometric()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -241,13 +276,37 @@ private fun GuardLockScreen(
             Text("密钥守护已锁定", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(
-                if (lock.kind == "totp") "输入验证器当前的 6 位动态码" else "输入访问密码后查看验证码",
+                when {
+                    biometricAvailable -> "用指纹或面容解锁，也可以改用下面的方式"
+                    lock.kind == "totp" -> "输入验证器当前的 6 位动态码"
+                    else -> "输入访问密码后查看验证码"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(Modifier.height(24.dp))
+            if (biometricAvailable) {
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = { startBiometric() },
+                    enabled = !biometricRunning,
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = AbsoluteRoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(if (biometricRunning) "正在验证…" else "指纹 / 面容解锁")
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "或使用下面的方式",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
 
             LiquidGlassCard(shape = AbsoluteRoundedCornerShape(20.dp)) {
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -839,13 +898,17 @@ private fun GuardSettingsTab(
     onDataChanged: (GuardData) -> Unit,
     onLockNow: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pin by remember(data.lock.pin) { mutableStateOf(data.lock.pin) }
     var kind by remember(data.lock.kind) { mutableStateOf(data.lock.kind) }
     var totpSecret by remember(data.lock.totpSecret) { mutableStateOf(data.lock.totpSecret) }
     var everyOpen by remember(data.lock.everyOpen) { mutableStateOf(data.lock.everyOpen) }
     var enabled by remember(data.lock.enabled) { mutableStateOf(data.lock.enabled) }
+    var biometric by remember(data.lock.biometric) { mutableStateOf(data.lock.biometric) }
     var savedHint by remember { mutableStateOf<String?>(null) }
+    // 设备本身能不能用生物识别（没录入指纹/面容时要提示，而不是给个点了没反应的开关）
+    val biometricSupported = remember { BiometricUnlock.canUse(context) }
 
     fun persist() {
         scope.launch {
@@ -856,6 +919,7 @@ private fun GuardSettingsTab(
                     pin = pin,
                     totpSecret = totpSecret,
                     everyOpen = everyOpen,
+                    biometric = biometric,
                 ),
             )
             onDataChanged(store.snapshot())
@@ -983,7 +1047,39 @@ private fun GuardSettingsTab(
                 }
             }
 
-            // ── 卡 3：行为 ──
+            // ── 卡 3：生物识别 ──
+            LiquidGlassCard(modifier = Modifier.padding(horizontal = 12.dp), shape = AbsoluteRoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "指纹 / 面容解锁",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                if (biometricSupported) "用系统生物识别快速解锁"
+                                else "此设备未录入指纹或面容，暂不可用",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (biometricSupported) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = biometric && biometricSupported,
+                            onCheckedChange = { biometric = it },
+                            enabled = biometricSupported,
+                        )
+                    }
+                    Text(
+                        "开启后仍保留上面选的解锁方式 —— 生物识别不可用时还能用密码进来，不会把自己锁在门外。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+
+            // ── 卡 4：行为 ──
             LiquidGlassCard(modifier = Modifier.padding(horizontal = 12.dp), shape = AbsoluteRoundedCornerShape(20.dp)) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -38,7 +38,7 @@ import com.qzkt.timetable.ui.theme.ThemeMode
 import com.qzkt.timetable.ui.theme.rememberIsDarkTheme
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* 拒绝就静默降级 */ }

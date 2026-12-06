@@ -6,6 +6,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import java.time.DayOfWeek
 import java.time.Instant
@@ -48,10 +53,24 @@ fun FirstMondayPickerDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     ) {
+        // **不要**同时传 title 和 headline：DatePicker 自带一个标题位，
+        // 再塞两个会叠在一起（真机上标题重复、中间那句被切成两行还溢出屏幕）。
+        // 这里只留一句说明，且用 bodyMedium —— headline 默认字号太大，窄屏必溢出。
         DatePicker(
             state = state,
-            title = { Text("选择第 1 周的周一") },
-            headline = { Text("选这一周里的任意一天，会自动归到周一") },
+            title = {
+                Column(modifier = Modifier.padding(start = 24.dp, top = 16.dp, end = 12.dp)) {
+                    Text(
+                        "选择第 1 周的周一",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        "点这一周里的任意一天，会自动归到周一",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
         )
     }
 }

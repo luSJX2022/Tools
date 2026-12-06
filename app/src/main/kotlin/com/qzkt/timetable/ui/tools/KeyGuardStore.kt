@@ -56,6 +56,13 @@ internal data class GuardLock(
     val totpSecret: String = "",
     /** 每次打开都要验证，还是本次运行内只验证一次。 */
     val everyOpen: Boolean = true,
+    /**
+     * 允许用系统指纹 / 面容解锁。
+     *
+     * 和 [kind] 是**并列**关系而不是替换：生物识别不可用（没录入 / 硬件不支持）时
+     * 仍然退回 pin 或动态码，所以不会把用户锁死在门外。
+     */
+    val biometric: Boolean = false,
 )
 
 @Serializable
