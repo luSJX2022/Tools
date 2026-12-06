@@ -68,6 +68,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import com.qzkt.timetable.ui.common.LiquidGlassCard
 import com.qzkt.timetable.ui.common.FloatingTabBar
 import com.qzkt.timetable.ui.common.FloatingTabItem
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -176,6 +178,9 @@ internal fun KeyGuardScreen(onBack: () -> Unit) {
  *
  * 输错不锁定账号也不计时惩罚 —— 这是本机工具，锁的是「随手翻看」，
  * 加惩罚只会让忘密码的机主更难受。
+ *
+ * 视觉：居中的玻璃卡 + 大圆锁徽标，输入框字号放大成等宽，
+ * 让人一眼看清自己输到第几位（比密码圆点更适合验证码场景）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -186,11 +191,12 @@ private fun GuardLockScreen(
 ) {
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val maxLen = if (lock.kind == "totp") 8 else 12
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("密钥守护 · 已锁定") },
+                title = { Text("密钥守护") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -200,70 +206,117 @@ private fun GuardLockScreen(
         },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            Spacer(Modifier.height(40.dp))
+
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                    .size(88.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(62.dp)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text("密钥守护已锁定", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (lock.kind == "totp") "输入验证器当前的 6 位动态码" else "输入访问密码后查看验证码",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(24.dp))
+
+            LiquidGlassCard(shape = AbsoluteRoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { value ->
+                            input = value.filter(Char::isDigit).take(maxLen)
+                            error = null
+                        },
+                        singleLine = true,
+                        label = { Text(if (lock.kind == "totp") "动态码" else "访问密码") },
+                        textStyle = MaterialTheme.typography.headlineSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 4.sp,
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = AbsoluteRoundedCornerShape(14.dp),
+                    )
+                    error?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            it,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = {
+                            val ok = when (lock.kind) {
+                                "totp" -> Totp.verify(lock.totpSecret, input, skew = 1)
+                                else -> lock.pin.isNotBlank() && input == lock.pin
+                            }
+                            if (ok) {
+                                onUnlocked()
+                            } else {
+                                error = if (lock.kind == "totp") "验证码不对，请确认手机时间是否准确"
+                                else "密码不对"
+                                input = ""
+                            }
+                        },
+                        enabled = input.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = AbsoluteRoundedCornerShape(14.dp),
+                    ) {
+                        Text("解锁")
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.Top) {
                 Icon(
-                    Icons.Default.Lock,
+                    Icons.Default.Security,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(30.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(14.dp).padding(top = 2.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "验证在本机完成。它的作用是防止别人随手打开你的验证码，不是加密防护。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                if (lock.kind == "totp") "输入验证器里的 6 位动态码" else "输入访问密码",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = input,
-                onValueChange = { value ->
-                    // totp 只收数字且限 6/8 位；pin 收数字
-                    input = if (lock.kind == "totp") {
-                        value.filter(Char::isDigit).take(8)
-                    } else {
-                        value.filter(Char::isDigit).take(12)
-                    }
-                    error = null
-                },
-                singleLine = true,
-                label = { Text(if (lock.kind == "totp") "动态码" else "密码") },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            error?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = {
-                    val ok = when (lock.kind) {
-                        "totp" -> Totp.verify(lock.totpSecret, input, skew = 1)
-                        else -> lock.pin.isNotBlank() && input == lock.pin
-                    }
-                    if (ok) {
-                        onUnlocked()
-                    } else {
-                        error = if (lock.kind == "totp") "验证码不对，请确认手机时间是否准确" else "密码不对"
-                        input = ""
-                    }
-                },
-                enabled = input.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("解锁")
-            }
+            Spacer(Modifier.height(40.dp))
         }
     }
 }
@@ -341,29 +394,60 @@ private fun TotpTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // 标题区：条目数 + 一句用途说明，给页面一个明确的「头」
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "验证器",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    if (data.entries.isEmpty()) "离线生成两步验证动态码"
+                    else data.entries.size.toString() + " 个条目 · 全部离线计算",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         if (data.entries.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
-                contentAlignment = Alignment.Center,
+            // 空状态也做成玻璃卡，和有条目时视觉连贯
+            LiquidGlassCard(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                shape = AbsoluteRoundedCornerShape(20.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Default.LockOpen,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "还没有验证器条目",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 30.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .background(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.LockOpen,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("还没有验证器条目", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "粘贴 otpauth:// 链接或 32 位 Base32 密钥，离线生成动态码",
+                        "扫二维码或粘贴 otpauth:// 链接，离线生成动态码",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -385,41 +469,66 @@ private fun TotpTab(
             }
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
+
+        // 添加入口：主操作（扫码）用玻璃按钮撑满，副操作用两列并排
+        Button(
+            onClick = {
+                val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.CAMERA,
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (hasPermission) scannerOpen = true else cameraPermission.launch(android.Manifest.permission.CAMERA)
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .height(46.dp),
+            shape = AbsoluteRoundedCornerShape(14.dp),
+        ) {
+            Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(7.dp))
+            Text("扫码添加验证器")
+        }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(
-                onClick = {
-                    val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
-                        context,
-                        android.Manifest.permission.CAMERA,
-                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                    if (hasPermission) scannerOpen = true else cameraPermission.launch(android.Manifest.permission.CAMERA)
-                },
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("扫码添加")
-            }
             OutlinedButton(
                 onClick = { imagePicker.launch(arrayOf("image/*")) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(44.dp),
+                shape = AbsoluteRoundedCornerShape(14.dp),
             ) {
-                Text("从图片识别")
+                Text("从图片识别", fontSize = 13.sp)
+            }
+            OutlinedButton(
+                onClick = { showAdd = true },
+                modifier = Modifier.weight(1f).height(44.dp),
+                shape = AbsoluteRoundedCornerShape(14.dp),
+            ) {
+                Text("手动输入", fontSize = 13.sp)
             }
         }
-        OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("手动输入密钥 / 链接")
+
+        // 安全提示：收进一个低调的说明块，不抢视觉重心
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                Icons.Default.Security,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(14.dp).padding(top = 1.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "密钥只在本机计算。条目为明文保存：能解锁手机的人可以看到它——" +
+                    "本工具防的是随手翻看，不是加密防护。重要账号请同时备份恢复码。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Text(
-            "所有计算在本机完成，不上传密钥。但条目以明文保存在本机：能解锁手机的人可以看到它——" +
-                "本工具的作用是防随手翻看，不构成加密防护。重要账号请同时备份恢复码。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Spacer(Modifier.height(24.dp))
     }
 
@@ -459,7 +568,15 @@ private fun TotpTab(
     }
 }
 
-/** 一条验证器：大字动态码 + 剩余秒数进度条 + 复制 / 删除。 */
+/**
+ * 一条验证器卡片。
+ *
+ * 视觉要点：
+ * - 液态玻璃底（和 App 其它卡片一致），放在渐变背景上有质感
+ * - 动态码大字号 + 等宽 + 分组，扫一眼就能读出来
+ * - 剩余时间用环形进度（比细横条更容易看出「快过期了」）
+ * - 到期前 5 秒整张卡的强调色转红，提醒别再拿去输
+ */
 @Composable
 private fun OtpEntryCard(
     entry: StoredOtp,
@@ -486,94 +603,130 @@ private fun OtpEntryCard(
     }
     val remaining = remember(entry.period, tick) { Totp.secondsRemaining(period = entry.period) }
     val fraction = if (entry.period > 0) remaining.toFloat() / entry.period else 0f
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                RoundedCornerShape(16.dp),
-            )
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = entry.algorithm + " · " + entry.period + "s · " + entry.digits + " 位",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "删除",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
-        // 动态码：分组显示更易读（123 456）
-        Text(
-            text = code?.let { if (it.length == 6) it.chunked(3).joinToString(" ") else it } ?: "密钥无效",
-            fontSize = 32.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            color = if (code != null) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.error,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-        )
-
-        // 倒计时条：越接近换码越短
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .background(
-                    MaterialTheme.colorScheme.surfaceVariant,
-                    RoundedCornerShape(2.dp),
-                ),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                    .height(3.dp)
-                    .background(
-                        if (remaining <= 5) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary,
-                        RoundedCornerShape(2.dp),
-                    ),
-            )
-        }
-        Text(
-            text = remaining.toString() + " 秒后刷新",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-        )
-
-        OutlinedButton(
-            onClick = { code?.let { clipboard.setText(AnnotatedString(it)) } },
-            enabled = code != null,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("复制验证码")
+    // 快过期时转红：这时候拿去输经常来不及
+    val expiring = remaining <= 5
+    val accent = if (expiring) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
         }
     }
+
+    LiquidGlassCard(
+        modifier = Modifier.padding(horizontal = 12.dp),
+        shape = AbsoluteRoundedCornerShape(20.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            // 顶部：首字徽标 + 服务名 + 参数 + 删除
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = (entry.issuer.ifBlank { entry.account }).take(1)
+                            .ifBlank { "?" }.uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = entry.algorithm + " · " + entry.period + " 秒 · " + entry.digits + " 位",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "删除",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // 中间：大号动态码 + 环形倒计时
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = code?.let { formatCode(it) } ?: "密钥无效",
+                    fontSize = if (code == null) 18.sp else 36.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp,
+                    color = if (code != null) accent else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { fraction.coerceIn(0f, 1f) },
+                        modifier = Modifier.size(38.dp),
+                        color = accent,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        strokeWidth = 2.5.dp,
+                    )
+                    Text(
+                        text = remaining.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = {
+                    code?.let {
+                        clipboard.setText(AnnotatedString(it))
+                        copied = true
+                    }
+                },
+                enabled = code != null,
+                modifier = Modifier.fillMaxWidth(),
+                shape = AbsoluteRoundedCornerShape(12.dp),
+            ) {
+                Icon(
+                    if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(if (copied) "已复制" else "复制验证码")
+            }
+        }
+    }
+}
+
+/**
+ * 把动态码排版成「123 456」。
+ *
+ * 6 位按 3+3 断开（和大多数二次验证页面一致）；8 位按 4+4；其它长度原样返回。
+ */
+private fun formatCode(code: String): String = when (code.length) {
+    6 -> code.chunked(3).joinToString(" ")
+    8 -> code.chunked(4).joinToString(" ")
+    else -> code
 }
 
 /** 添加验证器：粘贴 otpauth 链接或裸 Base32 密钥。 */
@@ -673,7 +826,12 @@ private fun AddOtpDialog(
     )
 }
 
-/** 设置页签：访问锁配置。 */
+/**
+ * 设置页签：访问锁配置。
+ *
+ * 做成「分组玻璃卡」：访问锁开关 / 解锁方式 / 行为 / 数据，各占一张卡，
+ * 比原来一整列平铺的行更容易扫读。
+ */
 @Composable
 private fun GuardSettingsTab(
     data: GuardData,
@@ -689,136 +847,226 @@ private fun GuardSettingsTab(
     var enabled by remember(data.lock.enabled) { mutableStateOf(data.lock.enabled) }
     var savedHint by remember { mutableStateOf<String?>(null) }
 
+    fun persist() {
+        scope.launch {
+            store.updateLock(
+                GuardLock(
+                    enabled = enabled,
+                    kind = kind,
+                    pin = pin,
+                    totpSecret = totpSecret,
+                    everyOpen = everyOpen,
+                ),
+            )
+            onDataChanged(store.snapshot())
+            savedHint = "已保存"
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("访问锁", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(
-            "进工具时先验证一次。**这不是加密**：App 没有服务端，验证在本机判定，" +
-                "知道密码、或能读到本机数据的人可以绕过。它的作用是防止别人随手翻看你的验证码。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            "设置",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth().clickable { enabled = !enabled }.padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("启用访问锁", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            androidx.compose.material3.Switch(checked = enabled, onCheckedChange = { enabled = it })
+        // ── 卡 1：访问锁总开关 ──
+        LiquidGlassCard(modifier = Modifier.padding(horizontal = 12.dp), shape = AbsoluteRoundedCornerShape(20.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (enabled) Icons.Default.Lock else Icons.Default.LockOpen,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("访问锁", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (enabled) "打开本工具时需要验证" else "当前不需要验证",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+            }
         }
 
         if (enabled) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = kind == "pin",
-                    onClick = { kind = "pin" },
-                    label = { Text("数字密码", fontSize = 12.sp) },
-                )
-                FilterChip(
-                    selected = kind == "totp",
-                    onClick = { kind = "totp" },
-                    label = { Text("用验证码解锁", fontSize = 12.sp) },
-                )
-            }
-
-            if (kind == "pin") {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { pin = it.filter(Char::isDigit).take(12) },
-                    label = { Text("访问密码（纯数字）") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Text(
-                    "选一条已录入的验证器，用它生成的动态码解锁：",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                data.entries.forEach { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { totpSecret = entry.secret }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.RadioButton(
-                            selected = totpSecret == entry.secret,
-                            onClick = { totpSecret = entry.secret },
+            // ── 卡 2：解锁方式 ──
+            LiquidGlassCard(modifier = Modifier.padding(horizontal = 12.dp), shape = AbsoluteRoundedCornerShape(20.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("解锁方式", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = kind == "pin",
+                            onClick = { kind = "pin" },
+                            label = { Text("数字密码", fontSize = 12.sp) },
                         )
-                        Text(entry.title, style = MaterialTheme.typography.bodyMedium)
+                        FilterChip(
+                            selected = kind == "totp",
+                            onClick = { kind = "totp" },
+                            label = { Text("验证码", fontSize = 12.sp) },
+                        )
+                    }
+
+                    if (kind == "pin") {
+                        OutlinedTextField(
+                            value = pin,
+                            onValueChange = { pin = it.filter(Char::isDigit).take(12) },
+                            label = { Text("访问密码（纯数字）") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = AbsoluteRoundedCornerShape(12.dp),
+                        )
+                    } else {
+                        if (data.entries.isEmpty()) {
+                            Text(
+                                "还没有验证器条目，先去「验证器」页添加一条",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else {
+                            Text(
+                                "选一条已录入的验证器，用它生成的动态码解锁：",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            data.entries.forEach { entry ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { totpSecret = entry.secret }
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    androidx.compose.material3.RadioButton(
+                                        selected = totpSecret == entry.secret,
+                                        onClick = { totpSecret = entry.secret },
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        entry.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                if (data.entries.isEmpty()) {
-                    Text(
-                        "还没有条目，先去「验证码」页添加一条",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { everyOpen = !everyOpen }.padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("每次打开都要验证", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "关掉则本次运行内只验证一次",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            // ── 卡 3：行为 ──
+            LiquidGlassCard(modifier = Modifier.padding(horizontal = 12.dp), shape = AbsoluteRoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("每次打开都要验证", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "关掉则本次运行内只验证一次",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        androidx.compose.material3.Switch(checked = everyOpen, onCheckedChange = { everyOpen = it })
+                    }
                 }
-                androidx.compose.material3.Switch(checked = everyOpen, onCheckedChange = { everyOpen = it })
             }
         }
 
         Button(
-            onClick = {
-                scope.launch {
-                    store.updateLock(
-                        GuardLock(
-                            enabled = enabled,
-                            kind = kind,
-                            pin = pin,
-                            totpSecret = totpSecret,
-                            everyOpen = everyOpen,
-                        ),
-                    )
-                    onDataChanged(store.snapshot())
-                    savedHint = "已保存"
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
+            onClick = ::persist,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .height(46.dp),
+            shape = AbsoluteRoundedCornerShape(14.dp),
         ) { Text("保存设置") }
         savedHint?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
 
         if (enabled) {
-            OutlinedButton(onClick = onLockNow, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = onLockNow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .height(44.dp),
+                shape = AbsoluteRoundedCornerShape(14.dp),
+            ) {
                 Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("立即锁定")
             }
         }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        Text(
-            "条目数：" + data.entries.size + "  ·  密钥仅保存在本机，不上传任何服务器。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // ── 卡 4：安全说明 + 数据概况 ──
+        LiquidGlassCard(modifier = Modifier.padding(horizontal = 12.dp), shape = AbsoluteRoundedCornerShape(20.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Security,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("安全说明", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    "这不是加密。App 没有服务端，验证在本机判定，知道密码、或能读到本机数据的人可以绕过。" +
+                        "它的作用是防止别人随手翻看你的验证码。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                )
+                Text(
+                    "条目 " + data.entries.size + " 个 · 密钥仅保存在本机，不上传任何服务器",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         Spacer(Modifier.height(24.dp))
     }
 }
