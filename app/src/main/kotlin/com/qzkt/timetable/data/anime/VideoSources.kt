@@ -21,6 +21,14 @@ interface AnimeSource {
     val name: String
     val categories: List<Pair<String, String>>
     val endpointLabel: String
+    /**
+     * 这个源是否支持关键词搜索。
+     *
+     * 不是每个苹果 CMS 站都实现了 `wd=` —— 实测「最大资源」传任何关键词都回整个库的
+     * 第一页（total 恒等于全库条数）。这种源混进「全源搜索」会往结果里灌一堆无关内容，
+     * 所以标成 false，全源搜索直接跳过它（分类浏览照常可用）。
+     */
+    val searchable: Boolean get() = true
     /** 分类下的分页列表。 */
     suspend fun list(categoryId: String, page: Int): AnimePage
     suspend fun search(keyword: String, page: Int): AnimePage
@@ -46,6 +54,8 @@ class MacCmsSource(
     val baseUrl: String,
     /** 页签显示名 to 接口的 type_id（可逗号分隔多个）。 */
     override val categories: List<Pair<String, String>>,
+    /** false = 该站不支持 `wd=` 搜索（传了也回全库），全源搜索里跳过它。 */
+    override val searchable: Boolean = true,
 ) : AnimeSource {
     override val endpointLabel: String get() = baseUrl
 
@@ -59,8 +69,12 @@ class MacCmsSource(
     override suspend fun list(categoryId: String, page: Int): AnimePage =
         fetchPage("$baseUrl/api.php/provide/vod/?ac=videolist&t=$categoryId&pg=${page.coerceAtLeast(1)}")
 
-    override suspend fun search(keyword: String, page: Int): AnimePage =
-        fetchPage("$baseUrl/api.php/provide/vod/?ac=videolist&wd=${urlEncode(keyword)}&pg=${page.coerceAtLeast(1)}")
+    override suspend fun search(keyword: String, page: Int): AnimePage {
+        // 不支持搜索的源不会走到这里（全源搜索按 searchable 过滤了）；
+        // 万一直调也返回空页而不是全库内容，免得把垃圾结果当命中。
+        if (!searchable) return AnimePage(page = page, totalPages = 1, items = emptyList())
+        return fetchPage("$baseUrl/api.php/provide/vod/?ac=videolist&wd=${urlEncode(keyword)}&pg=${page.coerceAtLeast(1)}")
+    }
 
     override suspend fun detail(id: String): AnimeDetail = withContext(Dispatchers.IO) {
         val json = requestJson("$baseUrl/api.php/provide/vod/?ac=videolist&ids=$id")
@@ -289,6 +303,41 @@ object VideoSources {
                 "综艺" to "36,37,38,39",
                 "短剧" to "40,41,42,43,44,45,46,47,48",
                 "纪录片" to "16",
+            ),
+        ),
+        // —— 2026-12 实测新增两个可用采集站（均为苹果 CMS10，m3u8 可直连播放）——
+        //
+        // 注意：这两家的分类接口**不支持逗号聚合**（实测传 t=29,30 只回 29 的结果），
+        // 所以 categories 只用于「首屏 / 硬回退」，每个页签给最能代表的那一个叶子分类；
+        // 真正的分类浏览走 AnimeCategories 本地规则（fetchAllStream 拿全站流再本地筛）。
+        MacCmsSource(
+            key = "zuidazy",
+            name = "最大资源",
+            baseUrl = "https://api.zuidapi.com",
+            categories = listOf(
+                "电影" to "6",          // 动作片（电影类叶子）
+                "剧集" to "13",         // 国产剧
+                "动漫" to "29",         // 国产动漫
+                "综艺" to "25",         // 大陆综艺
+                "短剧" to "54",         // 爽文短剧
+                "纪录片" to "20",       // 纪录片
+                "4K电影" to "62",       // 4K电影
+            ),
+            // 实测这个源的 wd= 搜索不生效：传任何关键词都回全库第一页（total 恒为全库条数）。
+            // 不标 false 的话「全源搜索」会被它塞进一堆无关影片。
+            searchable = false,
+        ),
+        MacCmsSource(
+            key = "guangsu",
+            name = "光速资源",
+            baseUrl = "https://api.guangsuapi.com",
+            categories = listOf(
+                "电影" to "6",          // 动作片
+                "剧集" to "13",         // 大陆剧
+                "动漫" to "41",         // 中国动漫
+                "综艺" to "37",         // 大陆综艺
+                "短剧" to "44",         // 古装仙侠（短剧类叶子）
+                "纪录片" to "24",       // 记录片
             ),
         ),
         InternetArchiveSource(),

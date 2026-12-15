@@ -83,6 +83,7 @@ class AnimeSearchTest {
 
     private class FakeSource(
         override val key: String,
+        override val searchable: Boolean = true,
         private val onSearch: suspend (keyword: String, page: Int) -> AnimePage,
     ) : AnimeSource {
         override val name: String = key
@@ -143,5 +144,42 @@ class AnimeSearchTest {
         }
         val batch = searchAllAnimeSources(listOf(dup), "测试")
         assertEquals(2, batch.grouped[0].total)
+    }
+
+    /* ---------------- 不支持搜索的源要跳过 ---------------- */
+
+    @Test
+    fun `不支持搜索的源不参与全源搜索`() = runTest {
+        // 模拟「最大资源」：wd= 不生效，传什么都回全库第一页
+        val noisy = FakeSource("noisy", searchable = false) { _, _ ->
+            AnimePage(1, 1, listOf(item("noisy", "1"), item("noisy", "2")))
+        }
+        val good = FakeSource("good") { _, _ -> AnimePage(1, 1, listOf(item("good", "1"))) }
+
+        val batch = searchAllAnimeSources(listOf(noisy, good), "测试")
+
+        // 只用支持搜索的源
+        assertEquals(listOf("good:1"), batch.items.map(AnimeItemList::keyOf))
+        assertEquals(listOf("good"), batch.grouped.map { it.key })
+        assertTrue(batch.failures.isEmpty())
+    }
+
+    @Test
+    fun `只有不可搜索源时返回空而不是报错`() = runTest {
+        val noisy = FakeSource("noisy", searchable = false) { _, _ -> AnimePage(1, 1, emptyList()) }
+        val batch = searchAllAnimeSources(listOf(noisy), "测试")
+        assertEquals(0, batch.items.size)
+        assertTrue(batch.failures.isEmpty())
+    }
+
+    @Test
+    fun `可搜索与不可搜索混排时不受影响`() = runTest {
+        val a = FakeSource("a") { _, _ -> AnimePage(1, 1, listOf(item("a", "1"))) }
+        val noisy = FakeSource("noisy", searchable = false) { _, _ -> AnimePage(1, 1, listOf(item("noisy", "9"))) }
+        val b = FakeSource("b") { _, _ -> AnimePage(1, 1, listOf(item("b", "2"))) }
+
+        val batch = searchAllAnimeSources(listOf(a, noisy, b), "测试")
+        assertEquals(listOf("a", "b"), batch.grouped.map { it.key })
+        assertEquals(2, batch.items.size)
     }
 }

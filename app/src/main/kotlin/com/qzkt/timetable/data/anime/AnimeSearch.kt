@@ -60,7 +60,8 @@ internal suspend fun searchAllAnimeSources(
     if (sources.isEmpty()) error("没有可用的影视源")
 
     // 0 表示该源已经翻完；缺失表示第一次搜索，从第 1 页开始。
-    val activeSources = sources.filter { (nextPages[it.key] ?: 1) > 0 }
+    // 只搜支持关键词的源：有的站 `wd=` 不生效（传了也回全库），放进搜索会污染结果
+    val activeSources = sources.filter { it.searchable && (nextPages[it.key] ?: 1) > 0 }
     if (activeSources.isEmpty()) {
         return@coroutineScope AnimeSearchBatch(0, 1, emptyList(), nextPages, emptyMap())
     }
