@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kotion.dev/schema/repository-meta-v1.schema.json",
+  "title": "Kotion Plugin Repository Metadata v1",
+  "description": "仓库元信息与信任锚。keys 中的公钥是仓库的信任根，宿主通过 pinned key 或 TOFU 方式信任它们。",
+  "type": "object",
+  "required": ["repoVersion", "keys"],
+  "properties": {
+    "repoVersion": { "const": 1 },
+    "name": { "type": "string" },
+    "owner": { "type": "string" },
+    "homepage": { "type": "string" },
+    "description": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "publicKey"],
+        "properties": {
+          "id": { "type": "string", "description": "密钥标识，索引签名里通过 key id 指定。" },
+          "alg": { "type": "string", "enum": ["ed25519"], "default": "ed25519" },
+          "publicKey": { "type": "string", "description": "base64 编码的 32 字节 ed25519 公钥。" },
+          "comment": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,49 @@
+{
+  "astVersion": 2,
+  "name": "hello-kotion",
+  "displayName": "Hello Kotion",
+  "version": "1.0.0",
+  "description": "演示插件生命周期、事件订阅与能力依赖的示例插件。",
+  "author": { "name": "MiniMax" },
+  "icon": "icon.png",
+  "category": "Demo",
+  "api": { "minVersion": 1, "maxVersion": 3 },
+  "entry": { "class": "com.example.hello.HelloPlugin" },
+  "permissions": ["events:subscribe"],
+  "dependencies": [
+    { "name": "base-utils", "version": "^1.0.0" }
+  ],
+  "provides": [
+    { "id": "hello.greet", "version": "1.0.0" }
+  ],
+  "requires": [
+    { "id": "base.util.text", "version": ">=1.0.0" }
+  ],
+  "priority": 0,
+  "events": {
+    "subscribes": ["tool.opened"],
+    "emits": ["hello.greeted"]
+  },
+  "tools": [
+    {
+      "id": "hello.tool",
+      "title": "Hello",
+      "subtitle": "打个招呼",
+      "route": "hello"
+    }
+  ],
+  "commands": [
+    { "id": "hello.cmd", "title": "Say hi" }
+  ],
+  "configSchema": {
+    "sections": [
+      {
+        "key": "general",
+        "fields": [
+          { "key": "greeting", "type": "string", "default": "你好" }
+        ]
+      }
+    ]
+  },
+  "lifecycle": { "autoActivate": true }
+}

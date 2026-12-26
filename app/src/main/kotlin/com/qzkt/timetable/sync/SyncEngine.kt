@@ -104,8 +104,10 @@ class SyncEngine(
             if (settings.firstMonday.isBlank() && term.firstMonday != null) {
                 settingsStore.update { it.copy(firstMonday = term.firstMonday.toString()) }
             }
-            if (term.currentWeek != null && term.currentWeek > 0) {
-                repository.setTerm(term.xnxqh, "", weekCount, term.currentWeek)
+            // 跨模块后 currentWeek 是 public API 属性，Kotlin 不做 smart cast，先落到局部变量
+            val interfaceWeek = term.currentWeek
+            if (interfaceWeek != null && interfaceWeek > 0) {
+                repository.setTerm(term.xnxqh, "", weekCount, interfaceWeek)
             }
             report
         } catch (e: CancellationException) {

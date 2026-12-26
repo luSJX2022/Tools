@@ -4,8 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.decodeFromString
 
 /**
  * 作息时间表。
@@ -70,81 +68,5 @@ class AppSettingsSlotsTest {
         val migrated = AppSettings.migrateSlots(empty)
         // 不等于旧默认值，所以保持原样（由设置页让用户自己加回来）
         assertTrue(migrated.slots.isEmpty())
-    }
-
-    @Test
-    fun `空的 toolOrder 退回默认顺序`() {
-        assertEquals(AppSettings.DEFAULT_TOOL_ORDER, AppSettings.displayToolOrder(emptyList()))
-    }
-
-    @Test
-    fun `toolOrder 丢掉下线 key 并补上新增入口`() {
-        val saved = listOf("anime", "ghost", "timetable")
-        val order = AppSettings.displayToolOrder(saved)
-        // 下线的 ghost 和被教务收编的 timetable 被丢掉，剩下的按存的顺序，新入口排到末尾
-        assertEquals(
-            listOf("anime", "academic", "book", "resolve", "cidaren", "yxy", "parcel", "keycheck", "rizi"),
-            order,
-        )
-        // 结果一定是全量 key，不漏不重
-        assertEquals(AppSettings.DEFAULT_TOOL_ORDER.toSet(), order.toSet())
-    }
-
-    @Test
-    fun `旧设置升级后默认保留所有插件`() {
-        val oldSettings = Json.decodeFromString<AppSettings>("""{"configured":true}""")
-        assertEquals(AppSettings.DEFAULT_TOOL_ORDER, oldSettings.installedToolKeys)
-    }
-
-    @Test
-    fun `插件目录过滤未知项并按首页顺序显示已安装插件`() {
-        val installed = AppSettings.normalizeInstalledToolKeys(listOf("anime", "ghost", "book", "anime"))
-
-        assertEquals(listOf("anime", "book"), installed)
-        assertEquals(
-            listOf("book", "anime"),
-            AppSettings.displayInstalledToolOrder(
-                order = listOf("book", "resolve", "anime"),
-                installed = installed,
-            ),
-        )
-    }
-
-    @Test
-    fun `插件卸载后保留其他设置且可重新安装`() {
-        val original = AppSettings(
-            installedToolKeys = AppSettings.DEFAULT_TOOL_ORDER,
-            hiddenToolKeys = listOf("anime"),
-            username = "keep-me",
-        )
-
-        val uninstalled = original.withPluginUninstalled("anime")
-        assertTrue("anime" !in uninstalled.installedToolKeys)
-        assertTrue("anime" !in uninstalled.hiddenToolKeys)
-        assertEquals("keep-me", uninstalled.username)
-
-        val reinstalled = uninstalled.withPluginInstalled("anime")
-        assertTrue("anime" in reinstalled.installedToolKeys)
-        assertEquals(original.username, reinstalled.username)
-    }
-
-    @Test
-    fun `取快递工具可作为可安装卸载插件管理`() {
-        val settings = AppSettings()
-        val uninstalled = settings.withPluginUninstalled("parcel")
-
-        assertTrue("parcel" in settings.installedToolKeys)
-        assertTrue("parcel" !in uninstalled.installedToolKeys)
-        assertTrue("parcel" in uninstalled.withPluginInstalled("parcel").installedToolKeys)
-    }
-
-    @Test
-    fun `KeyCheck 可作为可安装卸载插件管理`() {
-        val settings = AppSettings()
-        val uninstalled = settings.withPluginUninstalled("keycheck")
-
-        assertTrue("keycheck" in settings.installedToolKeys)
-        assertTrue("keycheck" !in uninstalled.installedToolKeys)
-        assertTrue("keycheck" in uninstalled.withPluginInstalled("keycheck").installedToolKeys)
     }
 }

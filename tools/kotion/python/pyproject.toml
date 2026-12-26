@@ -1,0 +1,16 @@
+[project]
+name = "kotion"
+version = "2.0.0"
+description = "Kotion 插件体系 v2 可移植核心实现（semver / 依赖解析 / 清单 AST / 仓库规范 / CLI）"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+kotion = "kotion.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["kotion"]

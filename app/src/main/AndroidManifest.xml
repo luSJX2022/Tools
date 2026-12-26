@@ -35,16 +35,6 @@
             </intent-filter>
         </activity>
 
-        <!-- 后台播放：会话服务，锁屏/切后台也能放，通知栏和蓝牙耳机都能控制 -->
-        <service
-            android:name=".ui.player.PlaybackService"
-            android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
-            <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
-            </intent-filter>
-        </service>
-
         <!-- 上课提醒闹钟到点 -->
         <receiver
             android:name=".sync.ClassReminderReceiver"
@@ -71,6 +61,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/timetable_widget_info" />
+        </receiver>
+
+        <!-- 倒数日小组件 -->
+        <receiver
+            android:name=".widget.RiziAppWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_rizi_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/rizi_widget_info" />
         </receiver>
     </application>
 

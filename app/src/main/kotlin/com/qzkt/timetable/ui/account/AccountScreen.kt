@@ -1,9 +1,7 @@
 package com.qzkt.timetable.ui.account
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,16 +12,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,7 +25,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,13 +34,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.qzkt.timetable.data.AppSettings
 import com.qzkt.timetable.data.TimetableSnapshot
 import com.qzkt.timetable.model.TimeSlot
 import com.qzkt.timetable.sync.SyncScheduler
 import com.qzkt.timetable.ui.common.FirstMondayPickerDialog
+import com.qzkt.timetable.ui.common.GlassTopBar
 import com.qzkt.timetable.ui.common.SectionCard
+import com.qzkt.timetable.ui.theme.UiTokens
+import com.qzkt.timetable.ui.common.GlassIcons
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -96,13 +91,16 @@ fun AccountScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("教务账号") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+            GlassTopBar(
+                masked = false,
+                title = "教务账号",
+                // 副标题把「哪个学号 / 哪门学期」顶上来，这页最常被问的就是这两件事。
+                subtitle = if (settings.configured) {
+                    "${settings.username.ifBlank { "未填学号" }} · ${snapshot.xnxqh.ifBlank { "未设置学期" }}"
+                } else {
+                    "还没有配置教务账号"
                 },
+                onBack = onBack,
             )
         },
     ) { padding ->
@@ -111,8 +109,8 @@ fun AccountScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = UiTokens.spaceMd, vertical = UiTokens.spaceSm),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.spaceMd),
         ) {
             SectionCard("账号") {
                 if (!settings.configured) {
@@ -121,7 +119,7 @@ fun AccountScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(UiTokens.spaceSm))
                 }
                 InfoRow("学校地址", settings.baseUrl.ifBlank { "未配置" })
                 InfoRow("学号", settings.username.ifBlank { "未配置" })
@@ -141,7 +139,7 @@ fun AccountScreen(
                     InfoRow("学期", snapshot.xnxqh.ifBlank { "—" })
                     InfoRow("课程条数", snapshot.sessions.size.toString() + " 条")
                     InfoRow("上次同步", formatTime(snapshot.updatedAt))
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(UiTokens.spaceSm))
                     // 课表显示开关（原先在设置页，挪到这里离课表更近）
                     SwitchRow(
                         title = "显示周末",
@@ -187,7 +185,7 @@ fun AccountScreen(
                     onClearTimetable = { confirmClear = true },
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(UiTokens.spaceXl))
         }
     }
 
@@ -242,10 +240,10 @@ private fun TermSection(
                 supportingText = { Text("课表上的具体日期全靠它") },
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(UiTokens.spaceSm))
             OutlinedButton(onClick = { showPicker = true }) { Text("选日期") }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(UiTokens.spaceSm))
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = weekCount,
@@ -255,7 +253,7 @@ private fun TermSection(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.width(140.dp),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(UiTokens.spaceMd))
             TextButton(
                 onClick = {
                     onUpdate {
@@ -290,15 +288,23 @@ private fun TimeTableSection(settings: AppSettings, onEdit: (TimeSlot) -> Unit) 
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(UiTokens.spaceSm))
 
-        settings.slots.forEach { slot ->
+        for (slot in settings.slots) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = UiTokens.spaceSm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("第 ${slot.period} 节", modifier = Modifier.width(70.dp), fontSize = 13.sp)
-                Text("${slot.start} - ${slot.end}", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(
+                    text = "第 ${slot.period} 节",
+                    modifier = Modifier.width(70.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "${slot.start} - ${slot.end}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
                 TextButton(onClick = { onEdit(slot) }) { Text("修改") }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -311,7 +317,7 @@ private fun SyncSection(settings: AppSettings, onUpdate: ((AppSettings) -> AppSe
     SectionCard("课表同步") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("后台定时同步", fontSize = 14.sp)
+                Text("后台定时同步", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     text = "发现调课、停课、换教室时通知你",
                     style = MaterialTheme.typography.bodySmall,
@@ -324,26 +330,26 @@ private fun SyncSection(settings: AppSettings, onUpdate: ((AppSettings) -> AppSe
             )
         }
 
-        Spacer(Modifier.height(10.dp))
-        Text("同步间隔", fontSize = 13.sp)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(UiTokens.spaceMd))
+        Text("同步间隔", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(UiTokens.spaceSm))
 
         // 两行放不下就让它自然换行
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            INTERVAL_OPTIONS.chunked(4).forEach { rowOptions ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    rowOptions.forEach { (minutes, label) ->
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.spaceSm)) {
+            for (rowOptions in INTERVAL_OPTIONS.chunked(4)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceSm)) {
+                    for ((minutes, label) in rowOptions) {
                         FilterChip(
                             selected = settings.syncIntervalMinutes == minutes,
                             onClick = { onUpdate { it.copy(syncIntervalMinutes = minutes) } },
-                            label = { Text(label, fontSize = 12.sp) },
+                            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                         )
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(UiTokens.spaceSm))
         Text(
             text = "系统限制后台任务最快 ${SyncScheduler.MIN_INTERVAL_MINUTES} 分钟一次；" +
                 "手机省电策略可能在更晚的时间才执行。",
@@ -358,7 +364,7 @@ private fun ReminderSection(settings: AppSettings, onUpdate: ((AppSettings) -> A
     SectionCard("上课提醒") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("提前提醒", fontSize = 14.sp)
+                Text("提前提醒", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     text = "下一节课开始前发通知",
                     style = MaterialTheme.typography.bodySmall,
@@ -371,13 +377,13 @@ private fun ReminderSection(settings: AppSettings, onUpdate: ((AppSettings) -> A
             )
         }
 
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            REMIND_OPTIONS.forEach { (minutes, label) ->
+        Spacer(Modifier.height(UiTokens.spaceMd))
+        Row(horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceSm)) {
+            for ((minutes, label) in REMIND_OPTIONS) {
                 FilterChip(
                     selected = settings.remindBeforeMinutes == minutes,
                     onClick = { onUpdate { it.copy(remindBeforeMinutes = minutes) } },
-                    label = { Text(label, fontSize = 12.sp) },
+                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                 )
             }
         }
@@ -388,24 +394,24 @@ private fun ReminderSection(settings: AppSettings, onUpdate: ((AppSettings) -> A
 private fun DataSection(onOpenDebug: () -> Unit, onClearTimetable: () -> Unit) {
     SectionCard("数据") {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = UiTokens.spaceSm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("查看接口原始返回", fontSize = 14.sp)
+                Text("查看接口原始返回", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     text = "课表解析不出来时，来这里看学校到底返回了什么",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null)
+            Icon(GlassIcons.ChevronRight, contentDescription = null)
         }
         TextButton(onClick = onOpenDebug) { Text("打开") }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(UiTokens.spaceSm))
         TextButton(onClick = onClearTimetable) { Text("清空课表数据", color = MaterialTheme.colorScheme.error) }
     }
 }
@@ -427,7 +433,7 @@ private fun SlotEditDialog(slot: TimeSlot, onDismiss: () -> Unit, onSave: (TimeS
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(UiTokens.spaceSm))
                 OutlinedTextField(
                     value = end,
                     onValueChange = { end = it },
@@ -446,25 +452,25 @@ private fun SlotEditDialog(slot: TimeSlot, onDismiss: () -> Unit, onSave: (TimeS
 
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = UiTokens.spaceXxs)) {
         Text(
             text = label,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(84.dp),
         )
-        Text(text = value, fontSize = 13.sp)
+        Text(text = value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
 private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = UiTokens.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,

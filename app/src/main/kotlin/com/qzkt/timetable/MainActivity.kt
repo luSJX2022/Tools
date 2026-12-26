@@ -26,14 +26,11 @@ import com.qzkt.timetable.ui.anime.AnimeViewModel
 import com.qzkt.timetable.ui.anime.AnimeViewModelFactory
 import com.qzkt.timetable.ui.book.BookViewModel
 import com.qzkt.timetable.ui.book.BookViewModelFactory
-import com.qzkt.timetable.ui.academic.ExamsViewModel
-import com.qzkt.timetable.ui.academic.ExamsViewModelFactory
-import com.qzkt.timetable.ui.grades.GradesViewModel
-import com.qzkt.timetable.ui.grades.GradesViewModelFactory
 import com.qzkt.timetable.ui.common.LiquidGlassBackdrop
 import com.qzkt.timetable.ui.common.LiquidGlassBackdropHost
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.qzkt.timetable.ui.theme.QzktTheme
+import com.qzkt.timetable.ui.theme.parseHexColor
 import com.qzkt.timetable.ui.theme.ThemeMode
 import com.qzkt.timetable.ui.theme.rememberIsDarkTheme
 import kotlinx.coroutines.launch
@@ -57,17 +54,20 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
         setContent {
             val viewModel: MainViewModel = viewModel(factory = MainViewModelFactory(container))
-            val animeViewModel: AnimeViewModel = viewModel(factory = AnimeViewModelFactory(container))
-            val bookViewModel: BookViewModel = viewModel(factory = BookViewModelFactory(container))
-            val gradesViewModel: GradesViewModel = viewModel(factory = GradesViewModelFactory(container))
-            val examsViewModel: ExamsViewModel = viewModel(factory = ExamsViewModelFactory(container))
-            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val animeViewModel: AnimeViewModel = viewModel(factory = AnimeViewModelFactory(container.animeStore))
+            val bookViewModel: BookViewModel = viewModel(factory = BookViewModelFactory(container.bookStore))
+                        val settings by viewModel.settings.collectAsStateWithLifecycle()
             val themeMode = remember(settings.themeMode) {
                 runCatching { ThemeMode.valueOf(settings.themeMode) }.getOrDefault(ThemeMode.SYSTEM)
             }
 
             // 主题可以是「强制深色」而系统仍是浅色，状态栏图标要跟着主题走，
             // 不然深色界面顶上会出现看不见的黑图标。
+            // 用户自选的主题色 / 背景色（空串 = 用默认配色）
+            val accentColor = remember(settings.accentColor) { parseHexColor(settings.accentColor) }
+            val lightBackground = remember(settings.lightBackgroundColor) { parseHexColor(settings.lightBackgroundColor) }
+            val darkBackground = remember(settings.darkBackgroundColor) { parseHexColor(settings.darkBackgroundColor) }
+
             val darkTheme = rememberIsDarkTheme(themeMode)
             LaunchedEffect(darkTheme) {
                 enableEdgeToEdge(
@@ -84,17 +84,26 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 )
             }
 
-            QzktTheme(themeMode = themeMode, dynamicColor = settings.dynamicColor) {
+            QzktTheme(
+                themeMode = themeMode,
+                dynamicColor = settings.dynamicColor,
+                accentColor = accentColor,
+                lightBackgroundColor = lightBackground,
+                darkBackgroundColor = darkBackground,
+            ) {
                 // 背景画布录进 backdrop，下面所有玻璃控件才能采样到它做真实模糊/折射
                 LiquidGlassBackdropHost { backdrop ->
                     Box(modifier = Modifier.fillMaxSize()) {
-                        LiquidGlassBackdrop(modifier = Modifier.layerBackdrop(backdrop))
+                        LiquidGlassBackdrop(
+                            modifier = Modifier.layerBackdrop(backdrop),
+                            backgroundColor = if (darkTheme) darkBackground else lightBackground,
+                        )
                         Surface(
                             modifier = Modifier.fillMaxSize(),
                             color = Color.Transparent,
                             contentColor = MaterialTheme.colorScheme.onBackground,
                         ) {
-                            QzktApp(viewModel, animeViewModel, bookViewModel, gradesViewModel, examsViewModel)
+                            QzktApp(viewModel, animeViewModel, bookViewModel)
                         }
                     }
                 }

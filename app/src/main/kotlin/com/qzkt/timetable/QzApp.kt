@@ -2,6 +2,9 @@ package com.qzkt.timetable
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.qzkt.timetable.data.SettingsStore
 import com.qzkt.timetable.data.AppLogStore
 import com.qzkt.timetable.data.PluginLog
@@ -18,6 +21,10 @@ import com.qzkt.timetable.sync.ChangeNotifier
 import com.qzkt.timetable.sync.ClassReminderScheduler
 import com.qzkt.timetable.sync.SyncEngine
 import com.qzkt.timetable.ui.player.link.ResolveHistoryStore
+import com.qzkt.timetable.plugin.KotionBootstrap
+import com.qzkt.timetable.plugin.ExternalPlugins
+import com.qzkt.kotion.PluginHost
+import com.qzkt.kotion.KotionConfig
 import java.io.File
 
 /**
@@ -44,6 +51,38 @@ class AppContainer(context: Context) {
 
     /** 设置 + 书架 + 追番的备份恢复（设置页「数据备份」用）。 */
     val backupManager = BackupManager(settingsStore, bookStore, animeStore)
+
+    /**
+     * Kotion 插件框架宿主（框架/插件分离重构，见 docs/kotion-架构.md）。
+     * 用 snapshot state 承载：插件管理页切换开关后整体重建宿主，路由处读到的
+     * 注册表即时更新；禁用的插件不再 setup，对应工具不可用（无旧入口兜底）。
+     */
+    var kotion: PluginHost by mutableStateOf(KotionBootstrap.create(appContext))
+        private set
+
+    /** 插件管理页切换启用/禁用：写回 filesDir/kotion/plugins.json 并整体重建宿主。 */
+    fun setPluginEnabled(plugin: String, enabled: Boolean) {
+        val config = kotion.config
+        val disabled = if (enabled) config.disabledPlugins - plugin else config.disabledPlugins + plugin
+        val next = KotionConfig(disabledPlugins = disabled, sections = config.sections)
+        KotionBootstrap.saveConfig(appContext, next)
+        kotion = KotionBootstrap.reload(appContext)
+    }
+
+    /** 插件管理页移除外置（第三方 dex）插件：删除 dex/清单文件并整体重建宿主。 */
+    fun removeExternalPlugin(plugin: String) {
+        ExternalPlugins.remove(plugin)
+        kotion = KotionBootstrap.reload(appContext)
+    }
+
+    /**
+     * 插件市场装完 / 卸完插件后重建宿主。
+     *
+     * 外置插件是进程启动时扫目录装载的，不重建的话新装的插件要等到下次冷启动才认得。
+     */
+    fun reloadPlugins() {
+        kotion = KotionBootstrap.reload(appContext)
+    }
 
     val repository = TimetableRepository(
         TimetableStore(File(appContext.filesDir, "timetable")),

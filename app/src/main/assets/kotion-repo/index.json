@@ -1,0 +1,243 @@
+{
+  "baseUrl": "",
+  "homepage": "https://gitee.com/luSJX/kotion-repo",
+  "name": "kotion-repo",
+  "owner": "luSJX",
+  "plugins": [
+    {
+      "description": "纪念日、生日、出行的天数倒数，支持每年重复。",
+      "displayName": "倒数日",
+      "license": "MIT",
+      "name": "rizi",
+      "tags": [
+        "tool",
+        "countdown"
+      ],
+      "versions": [
+        {
+          "api": {
+            "maxVersion": 3,
+            "minVersion": 1
+          },
+          "astVersion": 2,
+          "changelog": "首个市场版本",
+          "dependencies": [],
+          "entries": [
+            "com.qzkt.timetable.plugin.rizi.RiziPlugin"
+          ],
+          "provides": [],
+          "publishedAt": "2026-12-18T00:00:00Z",
+          "requires": [],
+          "sha256": "034330c7b7ef2f3dc0e8cc772cb4e5bf6cf3c0a30a49c91420f0de16b1ac618c",
+          "sigAlg": "ed25519",
+          "signature": "KzY8psXji/LgMe5jyWhLPMu1KWQJJAxYQSGgbNX/j8IG5Pio1weBxFq+xvTi0fmJS1kcMSuYRMTmpEFMil1RCg==",
+          "size": 74914,
+          "url": "packages/rizi/1.0.0/plugin.apk",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "description": "TOTP 动态口令与 WireGuard 密钥校验，敏感信息只留在本地。",
+      "displayName": "密钥守护",
+      "license": "MIT",
+      "name": "keycheck",
+      "tags": [
+        "tool",
+        "security"
+      ],
+      "versions": [
+        {
+          "api": {
+            "maxVersion": 3,
+            "minVersion": 1
+          },
+          "astVersion": 2,
+          "changelog": "首个市场版本",
+          "dependencies": [],
+          "entries": [
+            "com.qzkt.timetable.plugin.keyguard.KeyGuardPlugin"
+          ],
+          "provides": [],
+          "publishedAt": "2026-12-18T00:00:00Z",
+          "requires": [],
+          "sha256": "e53a2c0e77a1b413b22068b765a30269d2f6644a0cde4d3c874b5ad192f2446b",
+          "sigAlg": "ed25519",
+          "signature": "9Yvhh4jXoUVW/ISsGLyCjIqv8dGoZwiHGrhlocDUcDBtu5+32CC/K6bdMakASmmYpoBQzW7bhdzW6ZDdQxvUDA==",
+          "size": 134318,
+          "url": "packages/keycheck/1.0.0/plugin.apk",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "description": "本地四级词库练习与 AI 解析，出网走框架出口。",
+      "displayName": "四级词库",
+      "license": "MIT",
+      "name": "cidaren",
+      "tags": [
+        "tool",
+        "english"
+      ],
+      "versions": [
+        {
+          "api": {
+            "maxVersion": 3,
+            "minVersion": 1
+          },
+          "astVersion": 2,
+          "changelog": "首个市场版本",
+          "dependencies": [],
+          "entries": [
+            "com.qzkt.timetable.plugin.cidaren.CidarenPlugin"
+          ],
+          "provides": [],
+          "publishedAt": "2026-12-18T00:00:00Z",
+          "requires": [],
+          "sha256": "73d0ac5e70fd6bc8d2fd2f9e255c041b533af5156a66c14e5f4a57002c8be737",
+          "sigAlg": "ed25519",
+          "signature": "lh8Y/rL5IrclounCZ99jdiXXWuYLr895uRjIyRt/lshOPj9st3Fk4HTNWQc8OPh/PvSXBBFE7/V8L9bPi4xBAQ==",
+          "size": 142153,
+          "url": "packages/cidaren/1.0.0/plugin.apk",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "description": "校园服务与电费查询，签名接口出网。",
+      "displayName": "易校园",
+      "license": "MIT",
+      "name": "yxy",
+      "tags": [
+        "tool",
+        "campus"
+      ],
+      "versions": [
+        {
+          "api": {
+            "maxVersion": 3,
+            "minVersion": 1
+          },
+          "astVersion": 2,
+          "changelog": "首个市场版本",
+          "dependencies": [],
+          "entries": [
+            "com.qzkt.timetable.plugin.yxy.YxyPlugin"
+          ],
+          "provides": [],
+          "publishedAt": "2026-12-18T00:00:00Z",
+          "requires": [],
+          "sha256": "f66c0ba47cef7634ff8fe1b327245da234a66d1a928e92ef69b86f65d677e456",
+          "sigAlg": "ed25519",
+          "signature": "l9St/y4sdln80qqMXxsV+NV53yCYjsVP/61ATcjCSxjLGsINdve6rxAsp53OVKnsA/OGuVI1mfXELZDqmjTEBg==",
+          "size": 141502,
+          "url": "packages/yxy/1.0.0/plugin.apk",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "description": "本地书架、在线书源与阅读器。",
+      "displayName": "图书",
+      "license": "MIT",
+      "name": "book",
+      "tags": [
+        "tool",
+        "reader"
+      ],
+      "versions": [
+        {
+          "api": {
+            "maxVersion": 3,
+            "minVersion": 1
+          },
+          "astVersion": 2,
+          "changelog": "首个市场版本",
+          "dependencies": [],
+          "entries": [
+            "com.qzkt.timetable.plugin.book.BookPlugin"
+          ],
+          "provides": [],
+          "publishedAt": "2026-12-18T00:00:00Z",
+          "requires": [],
+          "sha256": "73e3242a938f47b6d7ad7dec1990ee1569372a6827344c0470b1a6ad613b7ecf",
+          "sigAlg": "ed25519",
+          "signature": "G31RvdgUqnX5H/2KU5G/Rj+HK78ElRFPvUDsk+GrX8Ya6fo5XG+H+eVEt1+tffLLaGKqZkjiWj0qqbQEABa9DQ==",
+          "size": 244645,
+          "url": "packages/book/1.0.0/plugin.apk",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "description": "取件码、身份码与包裹进度，拼多多取快递。",
+      "displayName": "快递信息",
+      "license": "MIT",
+      "name": "parcel",
+      "tags": [
+        "tool",
+        "parcel"
+      ],
+      "versions": [
+        {
+          "api": {
+            "maxVersion": 3,
+            "minVersion": 1
+          },
+          "astVersion": 2,
+          "changelog": "首个市场版本",
+          "dependencies": [],
+          "entries": [
+            "com.qzkt.timetable.plugin.parcel.ParcelPlugin"
+          ],
+          "provides": [],
+          "publishedAt": "2026-12-18T00:00:00Z",
+          "requires": [],
+          "sha256": "cc1542777da23f7cf0cf300eb6169b0468a20cdae25270386534f1c4b90846dd",
+          "sigAlg": "ed25519",
+          "signature": "dKsA8BpaJ6Tbd13eQuDfR6YvkAmc1zynbExGqf/jlS8PMwo8fBPrsF8c6Uz6vZUHkTd+EsqvGo8R0EXUKXERAg==",
+          "size": 130094,
+          "url": "packages/parcel/1.0.0/plugin.apk",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "description": "教务系统接入：课表、成绩、考试安排与选课。",
+      "displayName": "教务",
+      "license": "MIT",
+      "name": "jw",
+      "tags": [
+        "tool",
+        "academic"
+      ],
+      "versions": [
+        {
+          "api": {
+            "maxVersion": 3,
+            "minVersion": 1
+          },
+          "astVersion": 2,
+          "changelog": "首个市场版本",
+          "dependencies": [],
+          "entries": [
+            "com.qzkt.timetable.plugin.jw.JwPlugin"
+          ],
+          "provides": [],
+          "publishedAt": "2026-12-18T00:00:00Z",
+          "requires": [],
+          "sha256": "56080208ea6f38514eee2db438b4f3f7734f7dbaa26dcb991ec07cc13189f4c7",
+          "sigAlg": "ed25519",
+          "signature": "5HX1JiH8ZUCROfrYOek/FPoeFQSPD+KfXlqNYJeM6b9ym8i38CCqTOrpGQUEQBEltiUYrXQk6EpbnxXM8qiSAw==",
+          "size": 152069,
+          "url": "packages/jw/1.0.0/plugin.apk",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ],
+  "repoVersion": 1,
+  "sigAlg": "ed25519",
+  "signature": "KyvhiUlQp9P/wcVTvwVHkLfxkUICU+UDQG7v0q5TZbvx+WBQoySIYdj4PnK6SqZMlIhJpuq23I3nrmbXEbOkBQ==",
+  "updatedAt": "2026-12-18T00:00:00Z"
+}

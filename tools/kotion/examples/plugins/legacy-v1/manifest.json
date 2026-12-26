@@ -1,0 +1,8 @@
+{
+  "name": "legacy-v1",
+  "version": "0.1.0",
+  "description": "AST v1 形态的旧清单：没有 astVersion 字段，宿主按 v1 解析并自动迁移到 v2。",
+  "dependsOn": ["base-utils"],
+  "requiresApi": 1,
+  "priority": 0
+}

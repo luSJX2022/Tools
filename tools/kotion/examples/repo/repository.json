@@ -1,0 +1,16 @@
+{
+  "description": "Kotion 插件市场仓库：插件索引 index.json、信任锚 repository.json 与已签名制品",
+  "homepage": "https://gitee.com/luSJX/kotion-repo",
+  "keys": [
+    {
+      "alg": "ed25519",
+      "comment": "示例发布密钥，仅用于测试",
+      "id": "k1",
+      "publicKey": "Hs2sfN1FJ3FEVSTou3kRtSfg7NFZpnclRUuXGntUynE="
+    }
+  ],
+  "name": "kotion-repo",
+  "owner": "luSJX",
+  "repoVersion": 1,
+  "updatedAt": "2026-12-08T00:00:00Z"
+}

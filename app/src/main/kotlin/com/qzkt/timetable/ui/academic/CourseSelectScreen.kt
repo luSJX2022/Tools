@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,14 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,8 +22,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,11 +31,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.unit.sp
 import com.qzkt.timetable.data.xsxk.XsxkRound
 import com.qzkt.timetable.ui.CourseRoundsUiState
+import com.qzkt.timetable.ui.common.GlassCard
+import com.qzkt.timetable.ui.common.GlassEmptyState
+import com.qzkt.timetable.ui.common.GlassErrorState
+import com.qzkt.timetable.ui.common.GlassLoadingState
+import com.qzkt.timetable.ui.common.GlassTopBar
+import com.qzkt.timetable.ui.common.floatingTabBarBottomInset
+import com.qzkt.timetable.ui.theme.UiTokens
+import com.qzkt.timetable.ui.common.GlassIcons
 
 /**
  * 选课页（原生）：列出学生选课中心里的选课轮次。
@@ -61,7 +58,6 @@ fun CourseSelectScreen(
     onSaveEntryUrl: (String) -> Unit,
     onBack: () -> Unit,
     onOpenWebLogin: () -> Unit = {},
-    onOpenDrawer: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
 
@@ -73,21 +69,18 @@ fun CourseSelectScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("选课") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+            GlassTopBar(
+                masked = false,
+                title = "选课",
+                subtitle = if (state.rounds.isEmpty()) {
+                    "学校选课中心开放的轮次"
+                } else {
+                    "${state.rounds.size} 个选课轮次"
                 },
+                onBack = onBack,
                 actions = {
-                    onOpenDrawer?.let { openDrawer ->
-                        IconButton(onClick = openDrawer) {
-                            Icon(Icons.Default.Menu, contentDescription = "打开侧边菜单")
-                        }
-                    }
                     IconButton(onClick = onRefresh, enabled = !state.loading) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                        Icon(GlassIcons.Refresh, contentDescription = "刷新")
                     }
                 },
             )
@@ -99,31 +92,25 @@ fun CourseSelectScreen(
                     .fillMaxSize()
                     .padding(padding),
                 contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
+            ) {
+                GlassLoadingState(message = "正在查询选课轮次…")
+            }
 
             else -> Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    // 底部不垫：悬浮底栏浮在内容之上，内容要能滚到胶囊底下
+                    .padding(top = padding.calculateTopPadding()),
             ) {
                 state.error?.let { error ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
+                            .padding(UiTokens.spaceXl),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (state.needsRelogin) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassErrorState(message = error)
+                        Row(horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceSm)) {
                             if (state.needsRelogin) {
                                 Button(onClick = onOpenWebLogin) { Text("去应用内登录") }
                             }
@@ -131,12 +118,12 @@ fun CourseSelectScreen(
                         }
                         // 入口地址未知时给一个手动粘贴的地方（电脑上右键菜单项复制链接）
                         if (state.needsEntryUrl) {
-                            Spacer(Modifier.height(20.dp))
+                            Spacer(Modifier.height(UiTokens.spaceXl))
                             ManualEntryRow(onSave = onSaveEntryUrl)
                         }
                         // 试过的候选入口 + 各自的内容摘要：发截图给开发就能对着真实页面写解析
                         if (state.tried.isNotEmpty()) {
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(UiTokens.spaceMd))
                             Text(
                                 text = "试过的入口：\n" + state.tried.joinToString("\n") { c ->
                                     "${c.url}\n　└ ${c.snippet.take(120)}"
@@ -147,20 +134,20 @@ fun CourseSelectScreen(
                             )
                         }
                         if (state.entrySnippet.isNotBlank()) {
-                            Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(UiTokens.spaceLg))
                             Text(
                                 text = "入口页面内容（前 600 字）：",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(UiTokens.spaceXs))
                             Text(
                                 text = state.entrySnippet,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = UiTokens.spaceXs),
                             )
                         }
                     }
@@ -168,30 +155,29 @@ fun CourseSelectScreen(
 
                 if (state.error == null) {
                     if (state.rounds.isEmpty()) {
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
+                                .padding(UiTokens.spaceXl),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "当前没有开放的选课轮次",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "学校开放选课后，轮次会显示在这里",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            GlassEmptyState(
+                                icon = GlassIcons.School,
+                                title = "当前没有开放的选课轮次",
+                                message = "学校开放选课后，轮次会显示在这里。",
                             )
                         }
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp, 8.dp, 14.dp, 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            // 底部留白：悬浮底栏浮在内容之上，最后一项要能滑到胶囊上方
+                            contentPadding = PaddingValues(
+                                start = UiTokens.spaceMd,
+                                top = UiTokens.spaceSm,
+                                end = UiTokens.spaceMd,
+                                bottom = UiTokens.spaceXl + floatingTabBarBottomInset(),
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(UiTokens.spaceSm),
                         ) {
                             items(state.rounds, key = { it.name + it.term }) { round ->
                                 RoundCard(
@@ -209,23 +195,22 @@ fun CourseSelectScreen(
 
 @Composable
 private fun RoundCard(round: XsxkRound, onEnter: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(UiTokens.spaceLg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(round.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    text = round.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                )
                 val meta = listOf(round.term, round.time).filter { it.isNotBlank() }
                 if (meta.isNotEmpty()) {
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(UiTokens.spaceXxs))
                     Text(
                         text = meta.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
@@ -250,10 +235,10 @@ private fun ManualEntryRow(onSave: (String) -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(UiTokens.spaceSm))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceSm),
         ) {
             OutlinedTextField(
                 value = manualUrl,

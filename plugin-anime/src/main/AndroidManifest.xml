@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 后台播放：会话服务，锁屏/切后台也能放，通知栏和蓝牙耳机都能控制（随库合并进宿主 manifest） -->
+    <application>
+        <service
+            android:name="com.qzkt.timetable.ui.player.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

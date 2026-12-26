@@ -1,0 +1,120 @@
+{
+  "canonical": [
+    {
+      "canonical": "{}",
+      "docText": "{}",
+      "name": "空对象",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "canonical": "{\"C\":3,\"a\":2,\"b\":1}",
+      "docText": "{\"b\":1,\"a\":2,\"C\":3}",
+      "name": "键排序",
+      "sha256": "27e01c26743085bff8e4a98d76dca93ebdb6c805f8136fae1216ee257d33f5c5"
+    },
+    {
+      "canonical": "{\"a\":null,\"z\":{\"y\":[1,2,{\"x\":true}]}}",
+      "docText": "{\"z\":{\"y\":[1,2,{\"x\":true}]},\"a\":null}",
+      "name": "嵌套",
+      "sha256": "247686c237dfbf5671e0c17c84d58cf40c9596fd86bd47ba7ce57ce8e5a6fc13"
+    },
+    {
+      "canonical": "[3,1,2]",
+      "docText": "[3,1,2]",
+      "name": "数组顺序",
+      "sha256": "51bda7ab4e44726cde71fcb6e4b515357059bb6b6dd5146d1fc50f73f11678c6"
+    },
+    {
+      "canonical": "{\"名称\":\"倒数日\",\"版本\":\"1.0.0\"}",
+      "docText": "{\"名称\":\"倒数日\",\"版本\":\"1.0.0\"}",
+      "name": "中文",
+      "sha256": "ae4a6b88030565de153fe76d6419d4d1f7a87d878043c951bfe57b3b8d2feb02"
+    },
+    {
+      "canonical": "{\"emoji\":\"😀\",\"中文\":\"中文\"}",
+      "docText": "{\"emoji\":\"😀\",\"中文\":\"中文\"}",
+      "name": "补充平面字符",
+      "sha256": "78edb54293d874c745eaad25866c921d0dd83ce90b3069a5d1ca34ea0bb25efc"
+    },
+    {
+      "canonical": "{\"a\":\"line1\\nline2\\ttab\\\"quote\\\\slash\"}",
+      "docText": "{\"a\":\"line1\\nline2\\ttab\\\"quote\\\\slash\"}",
+      "name": "转义",
+      "sha256": "e0abd9ab2d30502594370e9be897a23f700c7770af23e3fb8539088b759cc5eb"
+    },
+    {
+      "canonical": "{\"a\":\"\\u0001\\u001f\"}",
+      "docText": "{\"a\":\"\\u0001\\u001f\"}",
+      "name": "控制字符",
+      "sha256": "ff686617d38ee39dbcb8b7cd8ec2c9201a876a2013137382933015c93178a397"
+    },
+    {
+      "canonical": "{\"big\":123456789012345678901234567890,\"i\":42,\"neg\":-7}",
+      "docText": "{\"i\":42,\"neg\":-7,\"big\":123456789012345678901234567890}",
+      "name": "数字",
+      "sha256": "e5697892091880b8977727f3b63f539d258001707b876fe8be8649ee0ad390d1"
+    },
+    {
+      "canonical": "{\"f\":1.5,\"g\":1.5,\"h\":1000.0,\"i\":0.0001,\"j\":1e-05,\"k\":1e+16,\"l\":1000000000000000.0}",
+      "docText": "{\"f\":1.5,\"g\":1.50,\"h\":1e3,\"i\":0.0001,\"j\":0.00001,\"k\":1e16,\"l\":1e15}",
+      "name": "浮点",
+      "sha256": "26693fa98822b19017b6dc3d060e6f58747e4a1725ffde4e713c2db7aed4772c"
+    },
+    {
+      "canonical": "{\"f\":-0.5,\"g\":-1.25e-07}",
+      "docText": "{\"f\":-0.5,\"g\":-1.25e-7}",
+      "name": "负浮点",
+      "sha256": "55dd73913fb37f086ba4355cb90fb39c30e6924bbe8146e4d76dc66d4bf64659"
+    },
+    {
+      "canonical": "{\"f\":false,\"n\":null,\"t\":true}",
+      "docText": "{\"t\":true,\"f\":false,\"n\":null}",
+      "name": "布尔与空",
+      "sha256": "22e00dc2f7b01420f940fbdbfbdf34fa0667cc6500186495023ba37722cbd05e"
+    },
+    {
+      "canonical": "{\"api\":{\"maxVersion\":3,\"minVersion\":1},\"astVersion\":2,\"dependencies\":[{\"name\":\"base-utils\",\"version\":\"^1.0.0\"}],\"sha256\":\"bd17a4240454ae935e14e1260b2cf596bd94279801b9c02a0045e904ce57ee1f\",\"size\":808,\"url\":\"packages/hello-kotion/1.0.0/plugin.apk\",\"version\":\"1.0.0\"}",
+      "docText": "{\"version\": \"1.0.0\", \"url\": \"packages/hello-kotion/1.0.0/plugin.apk\", \"sha256\": \"bd17a4240454ae935e14e1260b2cf596bd94279801b9c02a0045e904ce57ee1f\", \"size\": 808, \"api\": {\"minVersion\": 1, \"maxVersion\": 3}, \"astVersion\": 2, \"dependencies\": [{\"name\": \"base-utils\", \"version\": \"^1.0.0\"}]}",
+      "name": "真实条目",
+      "sha256": "c2d2155a7f13a8e9b8dc4cef6473e319e29c3e407c2ddb8b4ad865891fae5c76"
+    },
+    {
+      "canonical": "{\"baseUrl\":\"\",\"homepage\":\"https://gitee.com/luSJX/kotion-repo\",\"name\":\"kotion-repo\",\"owner\":\"luSJX\",\"plugins\":[{\"description\":\"提供通用工具能力的示例插件。\",\"displayName\":\"基础工具\",\"license\":\"MIT\",\"name\":\"base-utils\",\"tags\":[\"base\",\"utility\"],\"versions\":[{\"api\":{\"maxVersion\":3,\"minVersion\":1},\"astVersion\":2,\"changelog\":\"首个版本\",\"dependencies\":[],\"entries\":[\"com.example.baseutils.BaseUtilsPlugin\"],\"provides\":[{\"id\":\"base.util.text\",\"version\":\"1.0.0\"}],\"publishedAt\":\"2026-01-01T00:00:00Z\",\"requires\":[],\"sha256\":\"b88f84785a33caadd085beed05505c1a25a7f657b8dd1a96385ce0c8d49c686e\",\"sigAlg\":\"ed25519\",\"signature\":\"bXueoBGfXLJPyAVGG6MlROjFoo+hKfwUblbgnkug+EMD59btifHLOFkPkRKS1uV2w1ojBgsS/nSMLZFkotYMDw==\",\"size\":607,\"url\":\"packages/base-utils/1.0.0/plugin.apk\",\"version\":\"1.0.0\"}]},{\"description\":\"演示插件生命周期、事件订阅与能力依赖的示例插件。\",\"displayName\":\"Hello Kotion\",\"license\":\"MIT\",\"name\":\"hello-kotion\",\"tags\":[\"demo\",\"sample\"],\"versions\":[{\"api\":{\"maxVersion\":3,\"minVersion\":1},\"astVersion\":2,\"changelog\":\"首个版本\",\"dependencies\":[{\"name\":\"base-utils\",\"version\":\"^1.0.0\"}],\"entries\":[\"com.example.hello.HelloPlugin\"],\"provides\":[{\"id\":\"hello.greet\",\"version\":\"1.0.0\"}],\"publishedAt\":\"2026-01-01T00:00:00Z\",\"requires\":[{\"id\":\"base.util.text\",\"version\":\">=1.0.0\"}],\"sha256\":\"761988d7b7dfe69af92bdd6074f90b8adce2ad5a80d073502205122762453b39\",\"sigAlg\":\"ed25519\",\"signature\":\"+r8rxgF6Fot2WAovA/7pJ0M2YCVi9OVXbqNlhKtQCiak4feaxafMYpfJ5RAHsihdja9IAmfZjNT6sBCt2eIhCA==\",\"size\":816,\"url\":\"packages/hello-kotion/1.0.0/plugin.apk\",\"version\":\"1.0.0\"}]}],\"repoVersion\":1,\"sigAlg\":\"ed25519\",\"updatedAt\":\"2026-12-08T00:00:00Z\"}",
+      "docText": "{\n  \"baseUrl\": \"\",\n  \"homepage\": \"https://gitee.com/luSJX/kotion-repo\",\n  \"name\": \"kotion-repo\",\n  \"owner\": \"luSJX\",\n  \"plugins\": [\n    {\n      \"description\": \"提供通用工具能力的示例插件。\",\n      \"displayName\": \"基础工具\",\n      \"license\": \"MIT\",\n      \"name\": \"base-utils\",\n      \"tags\": [\n        \"base\",\n        \"utility\"\n      ],\n      \"versions\": [\n        {\n          \"api\": {\n            \"maxVersion\": 3,\n            \"minVersion\": 1\n          },\n          \"astVersion\": 2,\n          \"changelog\": \"首个版本\",\n          \"dependencies\": [],\n          \"entries\": [\n            \"com.example.baseutils.BaseUtilsPlugin\"\n          ],\n          \"provides\": [\n            {\n              \"id\": \"base.util.text\",\n              \"version\": \"1.0.0\"\n            }\n          ],\n          \"publishedAt\": \"2026-01-01T00:00:00Z\",\n          \"requires\": [],\n          \"sha256\": \"b88f84785a33caadd085beed05505c1a25a7f657b8dd1a96385ce0c8d49c686e\",\n          \"sigAlg\": \"ed25519\",\n          \"signature\": \"bXueoBGfXLJPyAVGG6MlROjFoo+hKfwUblbgnkug+EMD59btifHLOFkPkRKS1uV2w1ojBgsS/nSMLZFkotYMDw==\",\n          \"size\": 607,\n          \"url\": \"packages/base-utils/1.0.0/plugin.apk\",\n          \"version\": \"1.0.0\"\n        }\n      ]\n    },\n    {\n      \"description\": \"演示插件生命周期、事件订阅与能力依赖的示例插件。\",\n      \"displayName\": \"Hello Kotion\",\n      \"license\": \"MIT\",\n      \"name\": \"hello-kotion\",\n      \"tags\": [\n        \"demo\",\n        \"sample\"\n      ],\n      \"versions\": [\n        {\n          \"api\": {\n            \"maxVersion\": 3,\n            \"minVersion\": 1\n          },\n          \"astVersion\": 2,\n          \"changelog\": \"首个版本\",\n          \"dependencies\": [\n            {\n              \"name\": \"base-utils\",\n              \"version\": \"^1.0.0\"\n            }\n          ],\n          \"entries\": [\n            \"com.example.hello.HelloPlugin\"\n          ],\n          \"provides\": [\n            {\n              \"id\": \"hello.greet\",\n              \"version\": \"1.0.0\"\n            }\n          ],\n          \"publishedAt\": \"2026-01-01T00:00:00Z\",\n          \"requires\": [\n            {\n              \"id\": \"base.util.text\",\n              \"version\": \">=1.0.0\"\n            }\n          ],\n          \"sha256\": \"761988d7b7dfe69af92bdd6074f90b8adce2ad5a80d073502205122762453b39\",\n          \"sigAlg\": \"ed25519\",\n          \"signature\": \"+r8rxgF6Fot2WAovA/7pJ0M2YCVi9OVXbqNlhKtQCiak4feaxafMYpfJ5RAHsihdja9IAmfZjNT6sBCt2eIhCA==\",\n          \"size\": 816,\n          \"url\": \"packages/hello-kotion/1.0.0/plugin.apk\",\n          \"version\": \"1.0.0\"\n        }\n      ]\n    }\n  ],\n  \"repoVersion\": 1,\n  \"sigAlg\": \"ed25519\",\n  \"signature\": \"AsRWpT+VaC23Xn5s8Jukiw2VOBiYUGfGNVOGyI/xWCLbK1MuS6Jg9xMjjN3+ioOEIuDui5gPnQ0ATUktsI+zCA==\",\n  \"updatedAt\": \"2026-12-08T00:00:00Z\"\n}\n",
+      "exclude": "signature",
+      "name": "示例仓库 index.json",
+      "sha256": "692a5be5cd85de51880642367a55ef9363f40ad959160b07a427305c4b0824d5"
+    }
+  ],
+  "ed25519": [
+    {
+      "message": "",
+      "name": "RFC 8032 test 1",
+      "publicKey": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+      "signature": "5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc+bRr0lv18FlbviRlUUFDjnoQCw=="
+    },
+    {
+      "message": "",
+      "name": "demo seed / <empty>",
+      "publicKey": "Hs2sfN1FJ3FEVSTou3kRtSfg7NFZpnclRUuXGntUynE=",
+      "signature": "7OHLbY44QShEUReJHYKdUGW5RBjfW4E7/uTX8SfZluoK3owyM06W9VcUKsKeWum+MuUo9Z/mmZ94dNOpY6qLDA=="
+    },
+    {
+      "message": "aGVsbG8=",
+      "name": "demo seed / hello",
+      "publicKey": "Hs2sfN1FJ3FEVSTou3kRtSfg7NFZpnclRUuXGntUynE=",
+      "signature": "o1yPX7eETf7rNLfWNa+suCZt/72VBQVbbYkH7ATqYG56OjSbogd2Z3aKExe5To8jWDnuf/cKf3+/0dxAR2zTAA=="
+    },
+    {
+      "message": "5o+S5Lu25biC5Zy6",
+      "name": "demo seed / 插件市场",
+      "publicKey": "Hs2sfN1FJ3FEVSTou3kRtSfg7NFZpnclRUuXGntUynE=",
+      "signature": "DDGmaeioMRY3AsVHyCQz8uaYNr3g/o0wbPbdafZNHw7LmD2Ss5kEnx7lTLfgVYptSkzBQAYSInyvw5SUgFM1DA=="
+    }
+  ],
+  "repo": {
+    "indexText": "{\n  \"baseUrl\": \"\",\n  \"homepage\": \"https://gitee.com/luSJX/kotion-repo\",\n  \"name\": \"kotion-repo\",\n  \"owner\": \"luSJX\",\n  \"plugins\": [\n    {\n      \"description\": \"提供通用工具能力的示例插件。\",\n      \"displayName\": \"基础工具\",\n      \"license\": \"MIT\",\n      \"name\": \"base-utils\",\n      \"tags\": [\n        \"base\",\n        \"utility\"\n      ],\n      \"versions\": [\n        {\n          \"api\": {\n            \"maxVersion\": 3,\n            \"minVersion\": 1\n          },\n          \"astVersion\": 2,\n          \"changelog\": \"首个版本\",\n          \"dependencies\": [],\n          \"entries\": [\n            \"com.example.baseutils.BaseUtilsPlugin\"\n          ],\n          \"provides\": [\n            {\n              \"id\": \"base.util.text\",\n              \"version\": \"1.0.0\"\n            }\n          ],\n          \"publishedAt\": \"2026-01-01T00:00:00Z\",\n          \"requires\": [],\n          \"sha256\": \"b88f84785a33caadd085beed05505c1a25a7f657b8dd1a96385ce0c8d49c686e\",\n          \"sigAlg\": \"ed25519\",\n          \"signature\": \"bXueoBGfXLJPyAVGG6MlROjFoo+hKfwUblbgnkug+EMD59btifHLOFkPkRKS1uV2w1ojBgsS/nSMLZFkotYMDw==\",\n          \"size\": 607,\n          \"url\": \"packages/base-utils/1.0.0/plugin.apk\",\n          \"version\": \"1.0.0\"\n        }\n      ]\n    },\n    {\n      \"description\": \"演示插件生命周期、事件订阅与能力依赖的示例插件。\",\n      \"displayName\": \"Hello Kotion\",\n      \"license\": \"MIT\",\n      \"name\": \"hello-kotion\",\n      \"tags\": [\n        \"demo\",\n        \"sample\"\n      ],\n      \"versions\": [\n        {\n          \"api\": {\n            \"maxVersion\": 3,\n            \"minVersion\": 1\n          },\n          \"astVersion\": 2,\n          \"changelog\": \"首个版本\",\n          \"dependencies\": [\n            {\n              \"name\": \"base-utils\",\n              \"version\": \"^1.0.0\"\n            }\n          ],\n          \"entries\": [\n            \"com.example.hello.HelloPlugin\"\n          ],\n          \"provides\": [\n            {\n              \"id\": \"hello.greet\",\n              \"version\": \"1.0.0\"\n            }\n          ],\n          \"publishedAt\": \"2026-01-01T00:00:00Z\",\n          \"requires\": [\n            {\n              \"id\": \"base.util.text\",\n              \"version\": \">=1.0.0\"\n            }\n          ],\n          \"sha256\": \"761988d7b7dfe69af92bdd6074f90b8adce2ad5a80d073502205122762453b39\",\n          \"sigAlg\": \"ed25519\",\n          \"signature\": \"+r8rxgF6Fot2WAovA/7pJ0M2YCVi9OVXbqNlhKtQCiak4feaxafMYpfJ5RAHsihdja9IAmfZjNT6sBCt2eIhCA==\",\n          \"size\": 816,\n          \"url\": \"packages/hello-kotion/1.0.0/plugin.apk\",\n          \"version\": \"1.0.0\"\n        }\n      ]\n    }\n  ],\n  \"repoVersion\": 1,\n  \"sigAlg\": \"ed25519\",\n  \"signature\": \"AsRWpT+VaC23Xn5s8Jukiw2VOBiYUGfGNVOGyI/xWCLbK1MuS6Jg9xMjjN3+ioOEIuDui5gPnQ0ATUktsI+zCA==\",\n  \"updatedAt\": \"2026-12-08T00:00:00Z\"\n}\n",
+    "metaText": "{\n  \"description\": \"Kotion 插件市场仓库：插件索引 index.json、信任锚 repository.json 与已签名制品\",\n  \"homepage\": \"https://gitee.com/luSJX/kotion-repo\",\n  \"keys\": [\n    {\n      \"alg\": \"ed25519\",\n      \"comment\": \"示例发布密钥，仅用于测试\",\n      \"id\": \"k1\",\n      \"publicKey\": \"Hs2sfN1FJ3FEVSTou3kRtSfg7NFZpnclRUuXGntUynE=\"\n    }\n  ],\n  \"name\": \"kotion-repo\",\n  \"owner\": \"luSJX\",\n  \"repoVersion\": 1,\n  \"updatedAt\": \"2026-12-08T00:00:00Z\"\n}\n",
+    "publicKey": "Hs2sfN1FJ3FEVSTou3kRtSfg7NFZpnclRUuXGntUynE="
+  }
+}

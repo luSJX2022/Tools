@@ -1,6 +1,7 @@
 package com.qzkt.timetable.ui.grid
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,13 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,9 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,14 +51,23 @@ import com.qzkt.timetable.data.AppSettings
 import com.qzkt.timetable.data.TimetableSnapshot
 import com.qzkt.timetable.model.CourseSession
 import com.qzkt.timetable.ui.common.FirstMondayPickerDialog
+import com.qzkt.timetable.ui.common.GlassCard
+import com.qzkt.timetable.ui.common.GlassEmptyState
+import com.qzkt.timetable.ui.common.GlassTopBar
+import com.qzkt.timetable.ui.common.floatingTabBarBottomInset
+import com.qzkt.timetable.ui.theme.UiTokens
+import com.qzkt.timetable.ui.common.GlassIcons
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.absoluteValue
 
 private val DAY_LABELS = listOf("一", "二", "三", "四", "五", "六", "日")
 private val ROW_HEIGHT = 58.dp
-private val TIME_COLUMN_WIDTH = 34.dp
+private val TIME_COLUMN_WIDTH = 38.dp
 private val HAIRLINE = 0.5.dp
+
+/** 课程块圆角：走令牌（12dp），单元格窄，太大会显得挤。 */
+private val CellShape = AbsoluteRoundedCornerShape(UiTokens.radiusSm)
 
 private val COURSE_COLORS = listOf(
     Color(0xFF1565C0), Color(0xFF00897B), Color(0xFFEF6C00), Color(0xFF6A1B9A),
@@ -105,7 +110,6 @@ fun TimetableScreen(
     onRefresh: () -> Unit,
     onSetFirstMonday: (String) -> Unit,
     onOpenAccount: () -> Unit = {},
-    onOpenDrawer: () -> Unit = {},
 ) {
     val weekCount = snapshot.weekCount.coerceAtLeast(1)
     val today = remember { LocalDate.now() }
@@ -130,31 +134,26 @@ fun TimetableScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("第 $displayWeek 周", fontWeight = FontWeight.Bold)
-                        WeekDateRange(snapshot.firstMonday, displayWeek)
-                    }
-                },
+            GlassTopBar(
+                masked = false,
+                title = "第 $displayWeek 周",
+                subtitle = weekDateRangeText(snapshot.firstMonday, displayWeek),
                 actions = {
-                    IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Default.Menu, contentDescription = "打开侧边菜单")
-                    }
                     IconButton(onClick = onRefresh, enabled = !busy) {
-                        Icon(Icons.Default.Refresh, contentDescription = "立即同步")
+                        Icon(GlassIcons.Refresh, contentDescription = "立即同步")
                     }
                     IconButton(onClick = { onWeekChange(currentWeek) }) {
-                        Icon(Icons.Default.Today, contentDescription = "回到本周")
+                        Icon(GlassIcons.Today, contentDescription = "回到本周")
                     }
                     IconButton(onClick = onOpenAccount) {
-                        Icon(Icons.Default.AccountCircle, contentDescription = "教务账号")
+                        Icon(GlassIcons.AccountCircle, contentDescription = "教务账号")
                     }
                 },
             )
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        // 底部不垫：悬浮底栏浮在内容之上，内容要能滚到胶囊底下
+        Column(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             if (!settings.configured) {
                 FirstRunPanel(onConfigure = onOpenAccount)
             } else {
@@ -163,15 +162,33 @@ fun TimetableScreen(
                 }
 
                 if (settings.useWebImport && !settings.hasSession) {
-                    Text(
-                        text = "登录状态已失效（学校一般几小时后就会过期），课表暂时不会自动更新。点右上角的「教务账号」→「重新配置账号」，用应用内登录一次即可恢复。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    GlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                    )
+                            .padding(horizontal = UiTokens.spaceMd, vertical = UiTokens.spaceSm),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = UiTokens.spaceLg,
+                                vertical = UiTokens.spaceSm,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                GlassIcons.AccountCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(UiTokens.spaceMd))
+                            Text(
+                                text = "登录状态已失效（学校一般几小时后就会过期），课表暂时不会自动更新。点右上角的「教务账号」→「重新配置账号」，用应用内登录一次即可恢复。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
 
                 WeekHeader(
@@ -220,67 +237,63 @@ fun TimetableScreen(
 @Composable
 private fun FirstRunPanel(onConfigure: () -> Unit) {
     Box(
-        modifier = Modifier.fillMaxSize().padding(28.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = UiTokens.spaceXl),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                Icons.Default.AccountCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(56.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            Text("还没有配置教务账号", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "填一次学校地址和学号，之后课表会自动导入；调课 / 停课 / 换教室也会通知你。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(18.dp))
-            Button(onClick = onConfigure) { Text("去配置教务账号") }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "也可以点右上角的「教务账号」",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        GlassEmptyState(
+            icon = GlassIcons.AccountCircle,
+            title = "还没有配置教务账号",
+            message = "填一次学校地址和学号，之后课表会自动导入；调课 / 停课 / 换教室也会通知你。",
+            action = {
+                Button(onClick = onConfigure) { Text("去配置教务账号") }
+            },
+        )
     }
 }
 
 @Composable
 private fun NoDateAnchorBanner(onPick: () -> Unit) {
-    Row(
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.tertiaryContainer)
-            .padding(start = 14.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = UiTokens.spaceMd, vertical = UiTokens.spaceSm),
     ) {
-        Text(
-            text = "还不知道开学日期，课表上显示不出具体日期",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onTertiaryContainer,
-            modifier = Modifier.weight(1f).padding(vertical = 6.dp),
-        )
-        TextButton(onClick = onPick) { Text("设置第 1 周周一") }
+        Row(
+            modifier = Modifier.padding(
+                start = UiTokens.spaceLg,
+                end = UiTokens.spaceSm,
+                top = UiTokens.spaceSm,
+                bottom = UiTokens.spaceSm,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                GlassIcons.Today,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(UiTokens.spaceMd))
+            Text(
+                text = "还不知道开学日期，课表上显示不出具体日期",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onPick) { Text("设置第 1 周周一") }
+        }
     }
 }
 
-@Composable
-private fun WeekDateRange(firstMonday: String, week: Int) {
-    if (firstMonday.isBlank()) return
-    val monday = runCatching { LocalDate.parse(firstMonday) }.getOrNull() ?: return
+/** 第 X 周的日期区间文本；没配开学日期时返回空串。 */
+internal fun weekDateRangeText(firstMonday: String, week: Int): String {
+    if (firstMonday.isBlank()) return ""
+    val monday = runCatching { LocalDate.parse(firstMonday) }.getOrNull() ?: return ""
     val start = monday.plusDays(((week - 1) * 7).toLong())
     val end = start.plusDays(6)
-    Text(
-        text = "${start.monthValue}月${start.dayOfMonth}日 - ${end.monthValue}月${end.dayOfMonth}日",
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    return "${start.monthValue}月${start.dayOfMonth}日 - ${end.monthValue}月${end.dayOfMonth}日"
 }
 
 @Composable
@@ -291,8 +304,13 @@ private fun WeekHeader(snapshot: TimetableSnapshot, week: Int, currentWeek: Int,
     // 关掉周末时表头只留周一到周五，和下面的网格列数保持一致
     val dayCount = if (showWeekend) 7 else 5
 
-    Row(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Spacer(modifier = Modifier.width(TIME_COLUMN_WIDTH))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = UiTokens.spaceSm, vertical = UiTokens.spaceXs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(modifier = Modifier.width(TIME_COLUMN_WIDTH - UiTokens.spaceSm))
 
         DAY_LABELS.take(dayCount).forEachIndexed { index, label ->
             val isToday = week == currentWeek && today.dayOfWeek.value == index + 1
@@ -303,16 +321,34 @@ private fun WeekHeader(snapshot: TimetableSnapshot, week: Int, currentWeek: Int,
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = label,
-                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                    color = accent,
-                    fontSize = 13.sp,
-                )
+                // 今天：加一个实心圆点底，其余只留文字 —— 表头列很窄，多一个色块就会挤
+                if (isToday) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = UiTokens.textBody,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = label,
+                        fontWeight = FontWeight.Medium,
+                        color = accent,
+                        fontSize = UiTokens.textBody,
+                    )
+                }
                 if (date != null) {
                     Text(
                         text = "${date.monthValue}/${date.dayOfMonth}",
-                        fontSize = 10.sp,
+                        fontSize = UiTokens.textMicro,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                         color = if (isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -349,7 +385,13 @@ private fun WeekGrid(
     val scrollState = rememberScrollState()
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
 
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(scrollState)) {
+    // 底部留白加在滚动内容尾部：最后一行要能滑到胶囊上方
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(bottom = floatingTabBarBottomInset()),
+    ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val gridWidth: Dp = maxWidth - TIME_COLUMN_WIDTH
             val dayWidth: Dp = gridWidth / dayCount
@@ -459,9 +501,15 @@ private fun CourseBlock(
             )
             .width(dayWidth - 2.dp)
             .height(ROW_HEIGHT * span - 2.dp)
-            .background(background, RoundedCornerShape(6.dp))
+            .background(background, CellShape)
+            // 顶部一道浅色高光：让色块看着有厚度，而不是一块平色贴纸
+            .border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = if (dimmed) 0.10f else 0.30f),
+                shape = CellShape,
+            )
             .then(if (dimmed) Modifier else Modifier.clickable(onClick = onClick))
-            .padding(horizontal = 3.dp, vertical = 3.dp),
+            .padding(horizontal = 4.dp, vertical = 3.dp),
     ) {
         Column {
             Text(

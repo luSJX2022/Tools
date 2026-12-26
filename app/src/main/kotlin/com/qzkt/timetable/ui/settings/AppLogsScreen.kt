@@ -17,15 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -34,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,10 +37,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qzkt.timetable.data.AppLogStore
 import com.qzkt.timetable.data.LogFilters
+import com.qzkt.timetable.ui.common.GlassCard
+import com.qzkt.timetable.ui.common.GlassEmptyState
+import com.qzkt.timetable.ui.common.GlassLoadingState
+import com.qzkt.timetable.ui.common.GlassTopBar
+import com.qzkt.timetable.ui.theme.UiTokens
+import com.qzkt.timetable.ui.common.GlassIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -103,13 +99,11 @@ fun AppLogsScreen(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("应用日志") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+            GlassTopBar(
+                masked = false,
+                title = "应用日志",
+                subtitle = "运行日志与崩溃记录",
+                onBack = onBack,
                 actions = {
                     IconButton(
                         onClick = {
@@ -119,7 +113,7 @@ fun AppLogsScreen(onBack: () -> Unit) {
                         },
                         enabled = content.isNotBlank(),
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = if (copied) "已复制" else "复制日志")
+                        Icon(GlassIcons.ContentCopy, contentDescription = if (copied) "已复制" else "复制日志")
                     }
                     IconButton(
                         onClick = {
@@ -132,13 +126,13 @@ fun AppLogsScreen(onBack: () -> Unit) {
                         },
                         enabled = content.isNotBlank(),
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "分享日志")
+                        Icon(GlassIcons.Share, contentDescription = "分享日志")
                     }
                     IconButton(
                         onClick = { confirmClear = true },
                         enabled = content.isNotBlank(),
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = "清空日志")
+                        Icon(GlassIcons.Delete, contentDescription = "清空日志")
                     }
                 },
             )
@@ -149,15 +143,19 @@ fun AppLogsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                GlassLoadingState(message = "正在读取日志…")
             }
             content.isBlank() && error == null -> Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = UiTokens.spaceXl),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    "暂无应用日志",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                GlassEmptyState(
+                    icon = GlassIcons.Description,
+                    title = "暂无应用日志",
+                    message = "应用出问题时，这里会记录运行过程",
                 )
             }
             else -> Column(
@@ -166,13 +164,18 @@ fun AppLogsScreen(onBack: () -> Unit) {
                 TextButton(
                     onClick = { exportLauncher.launch("Tools-运行日志.txt") },
                     enabled = content.isNotBlank(),
-                    modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp),
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(horizontal = UiTokens.spaceMd),
                 ) { Text("导出") }
                 error?.let {
                     Text(
                         it,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(
+                            horizontal = UiTokens.spaceLg,
+                            vertical = UiTokens.spaceSm,
+                        ),
                     )
                 }
                 val lines = remember(content) { content.lines().filter(String::isNotBlank) }
@@ -189,8 +192,8 @@ fun AppLogsScreen(onBack: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = UiTokens.spaceMd),
+                        horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceSm),
                     ) {
                         FilterChip(
                             selected = selectedTag == null,
@@ -208,19 +211,20 @@ fun AppLogsScreen(onBack: () -> Unit) {
                 }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = UiTokens.spaceMd,
+                        vertical = UiTokens.spaceXs,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.spaceXs),
                 ) {
                     items(shown) { entry ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            ),
-                        ) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = entry.text,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(
+                                    horizontal = UiTokens.spaceSm,
+                                    vertical = UiTokens.spaceSm,
+                                ),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                             )

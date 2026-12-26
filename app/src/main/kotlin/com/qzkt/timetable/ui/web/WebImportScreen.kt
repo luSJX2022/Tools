@@ -33,10 +33,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -51,7 +47,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +65,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import com.qzkt.timetable.ui.WebImportResult
+import com.qzkt.timetable.ui.common.GlassCard
+import com.qzkt.timetable.ui.common.GlassTopBar
+import com.qzkt.timetable.ui.theme.UiTokens
+import com.qzkt.timetable.ui.common.GlassIcons
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -141,23 +140,25 @@ fun WebImportScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("应用内登录", fontWeight = FontWeight.SemiBold) },
+            GlassTopBar(
+                masked = false,
+                title = "应用内登录",
+                subtitle = "在下面登录教务账号，然后直接抓课表",
                 navigationIcon = {
                     IconButton(onClick = {
                         val view = webView
                         if (view != null && view.canGoBack()) view.goBack() else onBack()
                     }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(GlassIcons.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
                     Row(
-                        modifier = Modifier.padding(end = 8.dp),
+                        modifier = Modifier.padding(end = UiTokens.spaceSm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.Default.CheckCircle,
+                            GlassIcons.CheckCircle,
                             contentDescription = null,
                             tint = if (loggedIn) {
                                 MaterialTheme.colorScheme.primary
@@ -166,10 +167,10 @@ fun WebImportScreen(
                             },
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(UiTokens.spaceXs))
                         Text(
                             text = if (loggedIn) "已登录" else "未登录",
-                            fontSize = 12.sp,
+                            fontSize = UiTokens.textCaption,
                             color = if (loggedIn) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -178,7 +179,7 @@ fun WebImportScreen(
                         )
                     }
                     IconButton(onClick = { showAddressDialog = true }) {
-                        Icon(Icons.Default.Edit, contentDescription = "更换教务地址")
+                        Icon(GlassIcons.Edit, contentDescription = "更换教务地址")
                     }
                 },
             )
@@ -190,7 +191,7 @@ fun WebImportScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = UiTokens.spaceMd, vertical = UiTokens.spaceSm),
             ) {
                 Button(
                     onClick = {
@@ -202,10 +203,10 @@ fun WebImportScreen(
                 ) {
                     Text("用当前登录状态直接抓课表", fontWeight = FontWeight.Medium)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(UiTokens.spaceSm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceSm),
                 ) {
                     OutlinedButton(
                         onClick = { webView?.reload() },
@@ -243,7 +244,10 @@ fun WebImportScreen(
                 text = "在页面里登录教务账号 —— 看到主界面就是登录成功了，点下方「用当前登录状态直接抓课表」",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.padding(
+                    horizontal = UiTokens.spaceMd,
+                    vertical = UiTokens.spaceSm,
+                ),
             )
 
             pageError?.let { message ->
@@ -663,26 +667,29 @@ private val LOGIN_THEME_JS = """
 
 @Composable
 private fun BlankPageCard(url: String, onOpenInBrowser: () -> Unit, onReload: () -> Unit) {
+    // 警告卡保留 tertiary 底色：这是「网页有问题」而不是「App 的卡片」，颜色要能一眼分出来
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = UiTokens.spaceMd, vertical = UiTokens.spaceXs),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(UiTokens.spaceMd)) {
             Text(
                 text = "页面加载完成了，但正文是空的（服务器返回 200，内容为空）",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(UiTokens.spaceXs))
             Text(text = url, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(UiTokens.spaceSm))
             Text(
                 text = "常见原因：① 地址填成了 app.do 接口地址（那是接口，不是网页）；" +
                     "② 这个系统只允许校内网访问；③ 站点要靠脚本跳转，而脚本没跑起来。" +
                     "点「用系统浏览器打开」可以直接判断是地址问题还是 WebView 的问题。",
                 style = MaterialTheme.typography.bodySmall,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceXs)) {
                 TextButton(onClick = onOpenInBrowser) { Text("用系统浏览器打开") }
                 TextButton(onClick = onReload) { Text("再加载一次") }
             }
@@ -691,17 +698,21 @@ private fun BlankPageCard(url: String, onOpenInBrowser: () -> Unit, onReload: ()
 }
 
 @Composable
-private fun ErrorCard(message: String, onRetry: () -> Unit, onProceedSsl: (() -> Unit)?) {    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+private fun ErrorCard(message: String, onRetry: () -> Unit, onProceedSsl: (() -> Unit)?) {
+    // 错误卡同理：红底是「出错了」的信号，不能被玻璃灰冲淡
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = UiTokens.spaceMd, vertical = UiTokens.spaceXs),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(UiTokens.spaceMd)) {
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceXs)) {
                 TextButton(onClick = onRetry) { Text("重试") }
                 if (onProceedSsl != null) {
                     TextButton(onClick = onProceedSsl) {
@@ -723,7 +734,7 @@ private fun DiagnosticsPanel(
     lastResult: WebImportResult?,
     onCopy: (String) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = UiTokens.spaceMd)) {
         TextButton(onClick = onToggle) {
             Text(if (expanded) "收起诊断信息" else "诊断信息（白屏 / 抓不到课时看这里）")
         }
@@ -765,11 +776,8 @@ private fun DiagnosticsPanel(
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(UiTokens.spaceMd)) {
                 Text(
                     text = summary,
                     fontSize = 11.sp,
@@ -781,7 +789,7 @@ private fun DiagnosticsPanel(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(UiTokens.spaceXs))
                 TextButton(onClick = { onCopy(summary) }) { Text("复制诊断信息") }
             }
         }

@@ -1,0 +1,64 @@
+[
+  {
+    "name": "线性依赖",
+    "hostApiVersion": 1,
+    "plugins": [
+      {"name": "app", "dependencies": [{"name": "core"}, {"name": "ui"}]},
+      {"name": "ui", "dependencies": [{"name": "core"}]},
+      {"name": "core"}
+    ],
+    "order": ["core", "ui", "app"],
+    "skipped": {}
+  },
+  {
+    "name": "缺失依赖级联",
+    "hostApiVersion": 1,
+    "plugins": [
+      {"name": "app", "dependencies": [{"name": "missing"}]},
+      {"name": "core"}
+    ],
+    "order": ["core"],
+    "skipped": {"app": "MISSING_DEPENDENCY"}
+  },
+  {
+    "name": "禁用与 API 版本",
+    "hostApiVersion": 1,
+    "plugins": [
+      {"name": "off", "enabled": false},
+      {"name": "tooNew", "requiresApi": 3},
+      {"name": "ok"}
+    ],
+    "order": ["ok"],
+    "skipped": {"off": "DISABLED", "tooNew": "API_VERSION"}
+  },
+  {
+    "name": "能力协商",
+    "hostApiVersion": 1,
+    "plugins": [
+      {"name": "consumer", "requires": [{"id": "x.y"}]},
+      {"name": "provider", "provides": [{"id": "x.y", "version": "1.0.0"}]}
+    ],
+    "order": ["provider", "consumer"],
+    "skipped": {}
+  },
+  {
+    "name": "优先级与冲突",
+    "hostApiVersion": 1,
+    "plugins": [
+      {"name": "high", "priority": 10, "conflicts": [{"name": "low"}]},
+      {"name": "low", "priority": 1}
+    ],
+    "order": ["high"],
+    "skipped": {"low": "CONFLICT"}
+  },
+  {
+    "name": "依赖成环",
+    "hostApiVersion": 1,
+    "plugins": [
+      {"name": "a", "dependencies": [{"name": "b"}]},
+      {"name": "b", "dependencies": [{"name": "a"}]}
+    ],
+    "order": [],
+    "skipped": {"a": "CYCLE", "b": "CYCLE"}
+  }
+]

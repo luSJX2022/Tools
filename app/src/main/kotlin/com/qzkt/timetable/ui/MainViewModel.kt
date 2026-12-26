@@ -21,8 +21,6 @@ import com.qzkt.timetable.jw.qz.QzJsxsdAdapter
 import com.qzkt.timetable.jw.qz.QzJsxsdAutoLogin
 import com.qzkt.timetable.jw.qz.QzJsxsdDirect
 import com.qzkt.timetable.jw.qz.QzWebParser
-import com.qzkt.timetable.yxy.clearYxyPluginData
-import com.qzkt.timetable.data.tools.clearParcelPickupData
 import com.qzkt.timetable.sync.SyncScheduler
 import com.qzkt.timetable.widget.TimetableWidgetUpdater
 import kotlinx.coroutines.Dispatchers
@@ -345,84 +343,6 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         TimetableWidgetUpdater.refresh(container.appContext)
     }
 
-    fun installPlugin(key: String) = viewModelScope.launch {
-        if (key !in AppSettings.DEFAULT_TOOL_ORDER) {
-            _uiState.value = _uiState.value.copy(message = "未知插件：$key", messageIsError = true)
-            return@launch
-        }
-        runCatching {
-            container.settingsStore.update { it.withPluginInstalled(key) }
-            if (key == "academic") {
-                val settings = container.settingsStore.current()
-                if (settings.configured && settings.syncEnabled) {
-                    SyncScheduler.schedule(container.appContext, settings.syncIntervalMinutes)
-                }
-                container.classReminders.rescheduleUpcoming()
-            }
-        }.onSuccess {
-            _uiState.value = _uiState.value.copy(message = "插件已安装", messageIsError = false)
-        }.onFailure { error ->
-            _uiState.value = _uiState.value.copy(
-                message = "安装插件失败：${error.message ?: error}",
-                messageIsError = true,
-            )
-        }
-    }
-
-    fun uninstallPlugin(key: String) = viewModelScope.launch {
-        if (key !in AppSettings.DEFAULT_TOOL_ORDER) {
-            _uiState.value = _uiState.value.copy(message = "未知插件：$key", messageIsError = true)
-            return@launch
-        }
-        runCatching {
-            clearPluginData(key)
-            container.settingsStore.update { it.withPluginUninstalled(key) }
-            if (key == "academic") {
-                SyncScheduler.cancel(container.appContext)
-                container.classReminders.cancel()
-                TimetableWidgetUpdater.refresh(container.appContext)
-            }
-        }.onSuccess {
-            _uiState.value = _uiState.value.copy(message = "插件及其本地数据已删除", messageIsError = false)
-        }.onFailure { error ->
-            _uiState.value = _uiState.value.copy(
-                message = "卸载插件失败：${error.message ?: error}",
-                messageIsError = true,
-            )
-        }
-    }
-
-    private suspend fun clearPluginData(key: String) {
-        when (key) {
-            "academic" -> {
-                repository.clearPluginData()
-                container.settingsStore.update { settings ->
-                    settings.copy(
-                        baseUrl = "",
-                        username = "",
-                        password = "",
-                        useWebImport = false,
-                        firstMonday = "",
-                        weekCount = 20,
-                        syncEnabled = false,
-                        configured = false,
-                        sessionCookie = "",
-                        sessionSavedAt = 0,
-                        courseSelectUrl = "",
-                    )
-                }
-            }
-            "book" -> container.bookStore.clearPluginData()
-            "resolve" -> container.resolveHistoryStore.clear()
-            "anime" -> container.animeStore.clearPluginData()
-            "cidaren" -> container.cidarenStore.clearPluginData()
-            "rizi" -> container.riziStore.clearPluginData()
-            "yxy" -> clearYxyPluginData(container.appContext)
-            "parcel" -> clearParcelPickupData(container.appContext)
-            "keycheck" -> Unit
-            else -> error("不支持清理该插件的数据：$key")
-        }
-    }
 
     /** 设置「第 1 周周一」：课表要显示具体日期全靠这个锚点。 */
     fun setFirstMonday(isoDate: String) = viewModelScope.launch {

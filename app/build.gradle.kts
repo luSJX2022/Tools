@@ -12,8 +12,8 @@ android {
         applicationId = "com.qzkt.timetable"
         minSdk = 26
         targetSdk = 37
-        versionCode = 76
-        versionName = "1.0.76"
+        versionCode = 78
+        versionName = "1.0.78"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -64,6 +64,18 @@ android {
 }
 
 dependencies {
+    // Kotion 插件框架核心（:core，纯 Kotlin，无 Android 依赖）
+    implementation(project(":core"))
+    // 公共 UI 底座与第一个插件模块（倒数日）
+    implementation(project(":ui-common"))
+    implementation(project(":plugin-rizi"))
+    implementation(project(":plugin-keycheck"))
+    implementation(project(":plugin-parcel"))
+    implementation(project(":plugin-cidaren"))
+    implementation(project(":plugin-yxy"))
+    implementation(project(":plugin-book"))
+    implementation(project(":plugin-jw"))
+    implementation(project(":plugin-anime"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

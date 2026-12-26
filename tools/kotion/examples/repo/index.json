@@ -1,0 +1,98 @@
+{
+  "baseUrl": "",
+  "homepage": "https://gitee.com/luSJX/kotion-repo",
+  "name": "kotion-repo",
+  "owner": "luSJX",
+  "plugins": [
+    {
+      "description": "提供通用工具能力的示例插件。",
+      "displayName": "基础工具",
+      "license": "MIT",
+      "name": "base-utils",
+      "tags": [
+        "base",
+        "utility"
+      ],
+      "versions": [
+        {
+          "api": {
+            "maxVersion": 3,
+            "minVersion": 1
+          },
+          "astVersion": 2,
+          "changelog": "首个版本",
+          "dependencies": [],
+          "entries": [
+            "com.example.baseutils.BaseUtilsPlugin"
+          ],
+          "provides": [
+            {
+              "id": "base.util.text",
+              "version": "1.0.0"
+            }
+          ],
+          "publishedAt": "2026-01-01T00:00:00Z",
+          "requires": [],
+          "sha256": "b88f84785a33caadd085beed05505c1a25a7f657b8dd1a96385ce0c8d49c686e",
+          "sigAlg": "ed25519",
+          "signature": "bXueoBGfXLJPyAVGG6MlROjFoo+hKfwUblbgnkug+EMD59btifHLOFkPkRKS1uV2w1ojBgsS/nSMLZFkotYMDw==",
+          "size": 607,
+          "url": "packages/base-utils/1.0.0/plugin.apk",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "description": "演示插件生命周期、事件订阅与能力依赖的示例插件。",
+      "displayName": "Hello Kotion",
+      "license": "MIT",
+      "name": "hello-kotion",
+      "tags": [
+        "demo",
+        "sample"
+      ],
+      "versions": [
+        {
+          "api": {
+            "maxVersion": 3,
+            "minVersion": 1
+          },
+          "astVersion": 2,
+          "changelog": "首个版本",
+          "dependencies": [
+            {
+              "name": "base-utils",
+              "version": "^1.0.0"
+            }
+          ],
+          "entries": [
+            "com.example.hello.HelloPlugin"
+          ],
+          "provides": [
+            {
+              "id": "hello.greet",
+              "version": "1.0.0"
+            }
+          ],
+          "publishedAt": "2026-01-01T00:00:00Z",
+          "requires": [
+            {
+              "id": "base.util.text",
+              "version": ">=1.0.0"
+            }
+          ],
+          "sha256": "761988d7b7dfe69af92bdd6074f90b8adce2ad5a80d073502205122762453b39",
+          "sigAlg": "ed25519",
+          "signature": "+r8rxgF6Fot2WAovA/7pJ0M2YCVi9OVXbqNlhKtQCiak4feaxafMYpfJ5RAHsihdja9IAmfZjNT6sBCt2eIhCA==",
+          "size": 816,
+          "url": "packages/hello-kotion/1.0.0/plugin.apk",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ],
+  "repoVersion": 1,
+  "sigAlg": "ed25519",
+  "signature": "AsRWpT+VaC23Xn5s8Jukiw2VOBiYUGfGNVOGyI/xWCLbK1MuS6Jg9xMjjN3+ioOEIuDui5gPnQ0ATUktsI+zCA==",
+  "updatedAt": "2026-12-08T00:00:00Z"
+}

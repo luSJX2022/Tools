@@ -28,26 +28,18 @@ data class AppSettings(
     /** `SYSTEM` / `LIGHT` / `DARK`。 */
     val themeMode: String = "SYSTEM",
     val dynamicColor: Boolean = true,
+    /** 自定义主题色（强调色）ARGB hex，如 "#FF1565C0"；空串 = 用默认配色。 */
+    val accentColor: String = "",
+    /** 浅色模式的背景色 ARGB hex；空串 = 用默认背景。 */
+    val lightBackgroundColor: String = "",
+    /** 深色模式的背景色 ARGB hex；空串 = 用默认背景。 */
+    val darkBackgroundColor: String = "",
     /** 课表上是否显示非本周的课（灰显）。默认关闭。 */
     val showOtherWeeks: Boolean = false,
     /** 课表是否显示周六周日，关掉后只留周一到周五。 */
     val showWeekend: Boolean = true,
     /** 番剧一集放完是否自动接着放下一集。 */
     val autoPlayNext: Boolean = true,
-    /**
-     * 工具页（首页）要隐藏的入口 key：`academic` / `book` / `resolve` / `anime` / `cidaren` / `yxy` / `parcel` / `keycheck` / `rizi`。
-     *
-     * 存「隐藏」而不是「显示」：列表缺省为空，老版本存的 JSON 没这个字段，
-     * 反序列化出来自然等于全显示，不用做迁移。
-     */
-    val hiddenToolKeys: List<String> = emptyList(),
-    /**
-     * 工具页入口的排列顺序（存 key）。首页编辑模式里调顺序后写回这里；
-     * 缺省/老版本数据为空，[displayToolOrder] 会退回默认顺序。
-     */
-    val toolOrder: List<String> = emptyList(),
-    /** Installed tools in the in-app plugin manager. Missing on older installs means all are installed. */
-    val installedToolKeys: List<String> = DEFAULT_TOOL_ORDER,
     /** 是否已完成首次配置。 */
     val configured: Boolean = false,
     /**
@@ -66,51 +58,35 @@ data class AppSettings(
      * 选课页会把这个地址记下来，以后直接一键直达。
      */
     val courseSelectUrl: String = "",
+    /**
+     * 插件市场仓库地址；空串 = 内置示例仓库（随应用打包，离线可用）。
+     *
+     * 填 http(s) 地址就是自建仓库：目录里放 repository.json + index.json + packages/。
+     * 默认指向 Gitee 上的公开仓库（raw 地址，匿名可拉）；拉不到时自动回落到内置仓库。
+     */
+    val pluginRepoUrl: String = DEFAULT_PLUGIN_REPO_URL,
+    /**
+     * 插件市场信任模式：PINNED（只信手动固定的公钥）/ TOFU（首次信任）/ OPEN（仅校验 sha256）。
+     */
+    val pluginRepoTrust: String = "TOFU",
 ) {
     fun slotOf(period: Int): TimeSlot? = slots.firstOrNull { it.period == period }
 
     /** 会话已经存下来了（能支撑后台自动同步）。 */
     val hasSession: Boolean get() = sessionCookie.isNotBlank()
 
-    fun withPluginInstalled(key: String): AppSettings {
-        require(key in DEFAULT_TOOL_ORDER) { "Unknown tool plugin: $key" }
-        val installed = normalizeInstalledToolKeys(installedToolKeys)
-        return copy(
-            installedToolKeys = if (key in installed) installed else installed + key,
-            hiddenToolKeys = hiddenToolKeys - key,
-        )
-    }
-
-    fun withPluginUninstalled(key: String): AppSettings {
-        require(key in DEFAULT_TOOL_ORDER) { "Unknown tool plugin: $key" }
-        return copy(
-            installedToolKeys = normalizeInstalledToolKeys(installedToolKeys).filterNot { it == key },
-            hiddenToolKeys = hiddenToolKeys - key,
-        )
-    }
-
     companion object {
-        /** 工具页全部入口 key 的默认顺序。 */
+        /**
+         * 插件市场默认仓库：Gitee 上的公开仓库。
+         *
+         * 用 raw 地址而不是仓库首页，是为了让「仓库根 + 文件名」直接拼成下载链接；
+         * 公开仓库的 raw 免鉴权，App 里不需要存任何凭据。
+         */
+        const val DEFAULT_PLUGIN_REPO_URL = "https://gitee.com/luSJX/kotion-repo/raw/master/"
+
+        /** 工具页全部入口 key 的默认顺序（工具列表按这个顺序展示）。 */
         val DEFAULT_TOOL_ORDER: List<String> =
             listOf("academic", "book", "resolve", "anime", "cidaren", "yxy", "parcel", "keycheck", "rizi")
-
-        /**
-         * 把存的 toolOrder 清洗成可显示顺序：丢掉已下线的 key、
-         * 补上新增入口（排到末尾）。老版本存的 JSON 没有这个字段，
-         * 传空进来自然等于默认顺序。
-         */
-        fun displayToolOrder(saved: List<String>): List<String> {
-            val known = saved.filter { it in DEFAULT_TOOL_ORDER }
-            return known + (DEFAULT_TOOL_ORDER - known.toSet())
-        }
-
-        fun normalizeInstalledToolKeys(saved: List<String>): List<String> =
-            saved.filter { it in DEFAULT_TOOL_ORDER }.distinct()
-
-        fun displayInstalledToolOrder(order: List<String>, installed: List<String>): List<String> {
-            val installedKeys = normalizeInstalledToolKeys(installed).toSet()
-            return displayToolOrder(order).filter { it in installedKeys }
-        }
 
         /**
          * 默认作息：青岛农业大学海都学院教学时间表（11 节）。

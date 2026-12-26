@@ -13,12 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -41,10 +35,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.qzkt.timetable.data.AppSettings
 import com.qzkt.timetable.ui.common.GlassCard
+import com.qzkt.timetable.ui.theme.UiTokens
 import com.qzkt.timetable.ui.MainUiState
+import com.qzkt.timetable.ui.common.GlassIcons
 
 /**
  * 首次配置向导。
@@ -74,48 +69,48 @@ fun SetupScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(UiTokens.spaceLg),
     ) {
         Text("配置账号", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(UiTokens.spaceXs))
         Text(
             text = "登录后自动导入本学期课表，并定时同步课表变动。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(UiTokens.spaceXl))
 
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(UiTokens.spaceLg)) {
                 Text("教务账号", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(UiTokens.spaceSm))
                 SetupField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
                     label = "学校强智地址",
                     placeholder = "http://jwgl.xxx.edu.cn",
-                    icon = Icons.Default.Link,
+                    icon = GlassIcons.Link,
                     supportingText = "填教务系统首页地址即可",
                     imeAction = ImeAction.Next,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(UiTokens.spaceSm))
                 SetupField(
                     value = username,
                     onValueChange = { username = it },
                     label = "学号",
-                    icon = Icons.Default.Person,
+                    icon = GlassIcons.Person,
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Next,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(UiTokens.spaceSm))
                 SetupField(
                     value = password,
                     onValueChange = { password = it },
                     label = "密码",
-                    icon = Icons.Default.Lock,
+                    icon = GlassIcons.Lock,
                     isPassword = true,
                     showPassword = showPassword,
                     onTogglePassword = { showPassword = !showPassword },
@@ -125,15 +120,15 @@ fun SetupScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(UiTokens.spaceMd))
 
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(UiTokens.spaceLg)) {
                 Text("学期", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Spacer(Modifier.height(UiTokens.spaceSm))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceMd)) {
                     OutlinedTextField(
                         value = weekCount,
                         onValueChange = { input -> weekCount = input.filter { it.isDigit() }.take(2) },
@@ -155,9 +150,9 @@ fun SetupScreen(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(UiTokens.spaceXl))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiTokens.spaceMd)) {
             OutlinedButton(
                 onClick = { onTest(baseUrl, username, password, weekCount.toIntOrNull() ?: 20, firstMonday) },
                 enabled = canSubmit,
@@ -180,14 +175,14 @@ fun SetupScreen(
         }
 
         if (uiState.busy && uiState.progressTotal > 0) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(UiTokens.spaceMd))
             Text(
                 text = "正在导入：第 ${uiState.progressDone} / ${uiState.progressTotal} 周",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(UiTokens.spaceXl))
 
         Button(
             onClick = {
@@ -201,7 +196,7 @@ fun SetupScreen(
             Text(if (settings.hasSession) "重新在应用内登录" else "在应用内登录（所有学校通用，推荐）")
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(UiTokens.spaceLg))
 
         TipCard()
     }
@@ -234,7 +229,7 @@ private fun SetupField(
             {
                 IconButton(onClick = onTogglePassword) {
                     Icon(
-                        if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        if (showPassword) GlassIcons.VisibilityOff else GlassIcons.Visibility,
                         contentDescription = if (showPassword) "隐藏密码" else "显示密码",
                         modifier = Modifier.size(20.dp),
                     )
@@ -265,9 +260,9 @@ private fun TipCard() {
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Text("填不对怎么办？", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Spacer(Modifier.height(6.dp))
+        Column(modifier = Modifier.padding(UiTokens.spaceLg)) {
+            Text("填不对怎么办？", fontWeight = FontWeight.Bold, fontSize = UiTokens.textBody)
+            Spacer(Modifier.height(UiTokens.spaceSm))
             listOf(
                 "地址就填你平时在电脑浏览器上打开教务系统的那个网址，比如 http://jwgl.xxx.edu.cn。",
                 "如果提示「返回的不是 JSON」，说明这所学校没开放移动端 app.do 接口，可以先用电脑抓包或改用网页版导入。",
@@ -275,7 +270,7 @@ private fun TipCard() {
                 "第 1 周周一留空时，程序会用教务系统报告的当前周次倒推，一般够准；不对的话到设置页改。",
             ).forEach { line ->
                 Text("· $line", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(UiTokens.spaceXxs))
             }
         }
     }
